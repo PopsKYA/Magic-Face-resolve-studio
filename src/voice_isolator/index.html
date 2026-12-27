@@ -1,0 +1,69 @@
+<!doctype html><html lang="en" data-key="__KEY__"><head><meta charset="utf-8"><title>Voice Isolator</title><link rel="stylesheet" href="/ui.css">
+<style>.modes{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}@media(max-width:900px){.modes{grid-template-columns:1fr}}
+.ab{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}#seek{flex:1}</style></head><body>
+<header><div class="logo">V</div><div><h1>Voice Isolator</h1><p>Keep the voice. Drop the noise, music and game sound.</p></div><div class="dev" id="dev"></div></header>
+
+<div class="panel"><h2><span class="num">1</span>Pick a video or sound file</h2>
+<div class="row"><button class="primary" id="pick" data-lock>Choose file</button><input type="text" id="path" class="grow" placeholder="or paste the full path of the file here and press Enter" aria-label="File path"></div>
+<div class="hint" id="info" style="margin-top:8px">Nothing picked yet.</div>
+<div class="field hide" id="trackbox" style="margin-top:10px"><span>This file has more than one sound track. Which one has the voice?</span><select id="track"></select></div></div>
+
+<div class="panel"><h2><span class="num">2</span>What should be removed?</h2>
+<div class="modes">
+<label class="opt"><input type="radio" name="mode" value="both" checked><div><b>Everything but the voice</b><span>Music, game sound and noise. Best for stream clips.</span></div></label>
+<label class="opt"><input type="radio" name="mode" value="music"><div><b>Music and game sound</b><span>Keeps the voice and its room sound.</span></div></label>
+<label class="opt"><input type="radio" name="mode" value="noise"><div><b>Background noise only</b><span>Fans, hiss and hum. Fastest.</span></div></label></div>
+<div class="grid2" style="margin-top:14px">
+<div class="field"><span>How much to remove <b id="sv">100%</b></span><input type="range" id="strength" min="0" max="100" value="100"><div class="hint">Lower it to leave a little of the original sound under the voice.</div></div>
+<div style="display:grid;gap:8px">
+<label class="opt"><input type="checkbox" id="background"><div><b>Also save everything else</b><span>A second file with only the music, game and noise.</span></div></label>
+<label class="opt"><input type="checkbox" id="video"><div><b>Also make a video copy</b><span>Same video, with the clean voice as its sound.</span></div></label>
+<label class="opt"><input type="checkbox" id="level"><div><b>Even out the loudness</b><span>Brings the voice to a normal online video level.</span></div></label>
+<label class="opt"><input type="checkbox" id="best"><div><b>Best quality</b><span>Runs the voice model twice. Takes twice as long.</span></div></label></div></div></div>
+
+<div class="panel"><h2><span class="num">3</span>Go</h2>
+<div class="row"><button class="primary" id="go" data-lock disabled>Isolate the voice</button><button id="cancel" class="hide">Cancel</button><div class="grow"><div class="bar"><i id="bar"></i></div></div></div>
+<div class="msg" id="msg"></div><div class="err hide" id="err"></div>
+<div id="result" class="hide"><h2 style="margin-top:18px">Listen and compare</h2>
+<div class="ab"><button id="play" class="primary">Play</button><button class="src on" data-s="voice">Clean voice</button><button class="src" data-s="orig">Original</button><button class="src hide" data-s="bg" id="bgbtn">Everything else</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"></div>
+<div id="outs"></div><p class="hint">In Resolve, drag the clean voice file onto a sound track under your clip, then mute the clip's own sound.</p></div></div>
+<audio id="a_voice"></audio><audio id="a_orig"></audio><audio id="a_bg"></audio>
+<script src="/ui.js"></script><script>
+let cur = null, src = 'voice';
+const au = { voice: $('#a_voice'), orig: $('#a_orig'), bg: $('#a_bg') };
+async function load(path) {
+  clearErr();
+  try {
+    const f = await api('open', { path }); if (!f.path) return; cur = f; $('#path').value = f.path;
+    const m = Math.floor(f.duration / 60), s = Math.round(f.duration % 60);
+    $('#info').textContent = f.name + '  ·  ' + m + ' min ' + s + ' s' + (f.width ? '  ·  video ' + f.width + ' x ' + f.height : '  ·  sound only');
+    $('#track').innerHTML = f.audio.map((a, i) => '<option value="' + i + '">Track ' + (i + 1) + ': ' + a.replace(/</g, '') + '</option>').join('');
+    $('#trackbox').classList.toggle('hide', f.audio.length < 2); $('#video').disabled = !f.width; if (!f.width) $('#video').checked = false;
+    $('#go').disabled = false; $('#result').classList.add('hide');
+  } catch (e) { cur = null; $('#go').disabled = true; showErr(e); }
+}
+$('#pick').onclick = async () => { try { const p = await choose('media'); if (p) load(p); } catch (e) { showErr(e); } };
+$('#path').onkeydown = (e) => { if (e.key === 'Enter') load($('#path').value); };
+$('#strength').oninput = () => ($('#sv').textContent = $('#strength').value + '%');
+$('#cancel').onclick = () => api('cancel');
+$('#go').onclick = async () => {
+  try {
+    stop(); $('#result').classList.add('hide');
+    await api('start', { path: cur.path, mode: document.querySelector('[name=mode]:checked').value, strength: +$('#strength').value, track: +$('#track').value || 0,
+      best: $('#best').checked, background: $('#background').checked, video: $('#video').checked, level: $('#level').checked });
+    const r = await watchJob(); if (!r) return;
+    $('#outs').innerHTML = ''; r.outputs.forEach((o) => $('#outs').append(outFile(o)));
+    au.voice.src = r.outputs[0].url; au.orig.src = r.original;
+    const bg = r.outputs.find((o) => o.label.startsWith('Everything')); $('#bgbtn').classList.toggle('hide', !bg); if (bg) au.bg.src = bg.url;
+    pick('voice'); $('#result').classList.remove('hide'); $('#dev').textContent = 'Ran on the ' + r.device;
+  } catch (e) { showErr(e); }
+};
+function stop() { Object.values(au).forEach((a) => a.pause()); $('#play').textContent = 'Play'; }
+function pick(s) { const t = au[src].currentTime, playing = !au[src].paused; au[src].pause(); src = s; au[s].currentTime = t; if (playing) au[s].play();
+  document.querySelectorAll('.src').forEach((b) => b.classList.toggle('on', b.dataset.s === s)); }
+document.querySelectorAll('.src').forEach((b) => (b.onclick = () => pick(b.dataset.s)));
+$('#play').onclick = () => { if (au[src].paused) { au[src].play(); $('#play').textContent = 'Pause'; } else stop(); };
+$('#seek').oninput = () => { const a = au[src]; if (a.duration) a.currentTime = a.duration * $('#seek').value / 1000; };
+setInterval(() => { const a = au[src]; if (a.duration && !a.paused) $('#seek').value = 1000 * a.currentTime / a.duration; if (a.ended) stop(); }, 200);
+load('');
+</script></body></html>

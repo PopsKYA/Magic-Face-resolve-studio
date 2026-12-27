@@ -1,0 +1,78 @@
+<!doctype html><html lang="en" data-key="__KEY__"><head><meta charset="utf-8"><title>Magic Face</title><link rel="stylesheet" href="/ui.css">
+<style>#stage{position:relative;display:inline-block;max-width:100%;line-height:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#10131b;cursor:crosshair}
+#pic{max-width:100%;max-height:62vh;display:block}
+.dot{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #000;pointer-events:none}
+.dot.k{background:var(--good)}.dot.r{background:var(--bad)}
+#strip{position:relative;height:16px;background:#10131b;border:1px solid var(--line);border-radius:8px;margin-top:6px;overflow:hidden}
+#strip i{position:absolute;top:0;bottom:0;background:#e87ac0}#strip b{position:absolute;top:0;bottom:0;width:3px;background:var(--good)}#strip u{position:absolute;top:0;bottom:0;width:3px;background:var(--bad)}
+#strip s{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.13)}
+.kinds{display:grid;gap:8px}</style></head><body>
+<header><div class="logo">M</div><div><h1>Magic Face</h1><p>Click a face or any subject. The app follows it and cuts it out.</p></div><div class="dev" id="dev"></div></header>
+
+<div class="panel"><h2><span class="num">1</span>Pick a video</h2>
+<div class="row"><button class="primary" id="pick" data-lock>Choose video</button><input type="text" id="path" class="grow" placeholder="or paste the full path of the video here and press Enter" aria-label="Video path"></div>
+<div class="hint" id="info" style="margin-top:8px">Nothing picked yet.</div><div class="err hide" id="err"></div></div>
+
+<div class="cols hide" id="work"><div class="panel"><h2><span class="num">2</span>Click the subject</h2>
+<div style="text-align:center"><div id="stage"><img id="pic" alt="Video frame" draggable="false"></div></div>
+<input type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame"><div id="strip"></div><div class="hint" id="where" style="margin-top:6px"></div>
+<div class="row" style="margin-top:10px"><button id="prev" title="Back one frame">◀ Frame</button><button id="next" title="Forward one frame">Frame ▶</button><span class="grow"></span>
+<button id="less" disabled>Select less</button><button id="more" disabled>Select more</button><button id="undo" disabled>Undo click</button><button id="clear" disabled>Clear</button></div>
+<p class="hint"><b>Click</b> on what you want to keep. <b>Shift + click</b> on anything that got picked by mistake. If only part of it lights up, press <b>Select more</b>.</p></div>
+
+<div><div class="panel"><h2><span class="num">3</span>Follow it</h2>
+<p class="hint" id="range">The whole clip will be used.</p>
+<div class="row"><button id="rs" data-lock>Start at this frame</button><button id="re" data-lock>End at this frame</button><button id="rall" data-lock>Whole clip</button></div>
+<div class="row" style="margin-top:12px"><button class="primary" id="track" data-lock disabled>Follow through the clip</button><button id="cancel" class="hide">Cancel</button></div>
+<div class="bar" style="margin-top:12px"><i id="bar"></i></div><div class="msg" id="msg"></div>
+<p class="hint">Pink on the bar under the picture shows where the subject was found. If it slips, go to that frame, click it again, and follow again.</p></div>
+
+<div class="panel"><h2><span class="num">4</span>Save</h2><div class="kinds">
+<label class="opt"><input type="radio" name="kind" value="cutout" checked><div><b>Cutout</b><span>Only the subject, on a see-through background. Put it on the track above your video in Resolve.</span></div></label>
+<label class="opt"><input type="radio" name="kind" value="blur"><div><b>Blur it</b><span>A copy of the video with the subject blurred, to hide a face or a name.</span></div></label>
+<label class="opt"><input type="radio" name="kind" value="matte"><div><b>Matte</b><span>A black and white clip of the shape, for Fusion or the Color page.</span></div></label></div>
+<div class="grid2" style="margin-top:12px"><div class="field"><span>Soft edge <b id="fv">2</b></span><input type="range" id="feather" min="0" max="20" step="0.5" value="2"></div>
+<div class="field"><span>Grow or shrink <b id="gv">0</b></span><input type="range" id="grow" min="-20" max="40" value="0"></div>
+<div class="field"><span>Blur amount <b id="bv">40</b></span><input type="range" id="blur" min="5" max="120" value="40"></div></div>
+<div class="row"><button class="primary" id="save" data-lock disabled>Save</button></div><div id="outs"></div></div></div></div>
+<script src="/ui.js"></script><script>
+let st = null, cur = 0, clicks = [], size = null, range = [0, null], stamp = 0, working = false;
+const pic = $('#pic');
+function show() { pic.src = '/api/frame?k=' + KEY + '&i=' + cur + '&t=' + (++stamp); $('#scrub').value = cur;
+  $('#where').textContent = 'Frame ' + (cur + 1) + ' of ' + st.frames + '  ·  ' + (cur / st.fps).toFixed(2) + ' s'; dots(); }
+function dots() { document.querySelectorAll('.dot').forEach((d) => d.remove());
+  clicks.forEach((c) => { const d = document.createElement('div'); d.className = 'dot ' + (c[2] ? 'k' : 'r'); d.style.left = c[0] * 100 + '%'; d.style.top = c[1] * 100 + '%'; $('#stage').append(d); });
+  const has = clicks.length > 0; ['undo', 'clear', 'less', 'more'].forEach((b) => ($('#' + b).disabled = !has || working)); }
+function strip() { const S = $('#strip'); S.innerHTML = ''; const n = Math.max(1, st.frames - 1), pc = (f) => (100 * f / n) + '%';
+  if (range[0] > 0 || range[1] !== null) { const s = document.createElement('s'); s.style.left = pc(range[0]); s.style.width = (100 * ((range[1] ?? n) - range[0]) / n) + '%'; S.append(s); }
+  st.tracked.forEach(([a, b]) => { const i = document.createElement('i'); i.style.left = pc(a); i.style.width = 'max(3px,' + (100 * (b - a) / n) + '%)'; S.append(i); });
+  Object.keys(st.keys).forEach((k) => { const b = document.createElement('b'); b.style.left = pc(+k); S.append(b); });
+  st.lost.forEach((k) => { const u = document.createElement('u'); u.style.left = pc(k); S.append(u); });
+  $('#track').disabled = !Object.keys(st.keys).length; $('#save').disabled = !st.tracked.length;
+  $('#range').textContent = (range[0] > 0 || range[1] !== null) ? 'Only frames ' + (range[0] + 1) + ' to ' + ((range[1] ?? st.frames - 1) + 1) + ' will be followed.' : 'The whole clip will be followed.';
+  if (st.lost.length) $('#msg').textContent = 'The subject was lost near frame ' + (st.lost[0] + 1) + ' (red mark). Go there, click it again, then follow again.';
+  if (st.device) $('#dev').textContent = 'Running on the ' + st.device; }
+function go(i) { cur = Math.max(0, Math.min(st.frames - 1, i)); clicks = (st.keys[cur] || []).map((c) => c.slice()); size = st.sizes && st.sizes[cur] !== undefined ? st.sizes[cur] : null; show(); }
+async function send() { working = true; dots(); $('#msg').textContent = 'Finding the subject…';
+  try { st = await api('click', { i: cur, clicks, size }); size = st.sizes[cur] !== undefined ? st.sizes[cur] : null; $('#msg').textContent = ''; strip(); show(); } catch (e) { $('#msg').textContent = ''; showErr(e); } finally { working = false; dots(); } }
+pic.onclick = (e) => { if (working || !st) return; clearErr(); const r = pic.getBoundingClientRect(); clicks.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, !e.shiftKey]); size = clicks.length > 1 ? size : null; send(); };
+pic.oncontextmenu = (e) => e.preventDefault();
+$('#undo').onclick = () => { clicks.pop(); send(); }; $('#clear').onclick = () => { clicks = []; size = null; send(); };
+$('#more').onclick = () => { size = Math.min(2, (size ?? 0) + 1); send(); }; $('#less').onclick = () => { size = Math.max(0, (size ?? 2) - 1); send(); };
+$('#scrub').oninput = () => go(+$('#scrub').value); $('#prev').onclick = () => go(cur - 1); $('#next').onclick = () => go(cur + 1);
+document.onkeydown = (e) => { if (!st || e.target.tagName === 'INPUT' && e.target.type === 'text') return; if (e.key === 'ArrowLeft') go(cur - 1); if (e.key === 'ArrowRight') go(cur + 1); };
+$('#rs').onclick = () => { range[0] = cur; if (range[1] !== null && range[1] < cur) range[1] = null; strip(); }; $('#re').onclick = () => { range[1] = cur; if (range[0] > cur) range[0] = 0; strip(); }; $('#rall').onclick = () => { range = [0, null]; strip(); };
+$('#cancel').onclick = () => api('cancel');
+$('#track').onclick = async () => { try { await api('track', { start: range[0], end: range[1] }); const r = await watchJob(); if (r) { st = r; strip(); go(cur); } } catch (e) { showErr(e); } };
+$('#save').onclick = async () => { try { await api('export', { kind: document.querySelector('[name=kind]:checked').value, feather: +$('#feather').value, grow: +$('#grow').value, blur: +$('#blur').value });
+    const r = await watchJob(); if (r) r.outputs.forEach((o) => $('#outs').prepend(outFile(o))); } catch (e) { showErr(e); } };
+[['feather', 'fv'], ['grow', 'gv'], ['blur', 'bv']].forEach(([a, b]) => ($('#' + a).oninput = () => ($('#' + b).textContent = $('#' + a).value)));
+async function load(path) { clearErr(); if (!path) return;
+  try { $('#info').textContent = 'Opening…'; st = await api('open', { path }); $('#path').value = st.path; range = [0, null]; $('#outs').innerHTML = ''; $('#msg').textContent = ''; $('#bar').style.width = '0';
+    $('#info').textContent = st.name + '  ·  ' + st.width + ' x ' + st.height + '  ·  ' + Math.round(st.fps * 100) / 100 + ' frames a second  ·  ' + (st.frames / st.fps).toFixed(1) + ' s';
+    $('#scrub').max = st.frames - 1; $('#work').classList.remove('hide'); strip(); go(0);
+  } catch (e) { st = null; $('#work').classList.add('hide'); $('#info').textContent = 'Nothing picked yet.'; showErr(e); } }
+$('#pick').onclick = async () => { try { const p = await choose('video'); if (p) load(p); } catch (e) { showErr(e); } };
+$('#path').onkeydown = (e) => { if (e.key === 'Enter') load($('#path').value); };
+api('setup').then((s) => s.start && load(s.start));
+</script></body></html>

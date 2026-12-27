@@ -1,0 +1,61 @@
+<!doctype html><html lang="en" data-key="__KEY__"><head><meta charset="utf-8"><title>Capt Captions</title><link rel="stylesheet" href="/ui.css">
+<style>#pv{max-width:100%;max-height:560px;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto;background:#10131b}
+#list{max-height:max(420px,calc(100vh - 330px));overflow:auto;display:grid;gap:6px}
+.cap{display:grid;grid-template-columns:86px 1fr;gap:8px;align-items:center}.cap small{color:var(--dim);font-variant-numeric:tabular-nums}
+.cap input{width:100%}.cap.sel input{border-color:var(--acc)}</style></head><body>
+<header><div class="logo">C</div><div><h1>Capt Captions</h1><p>Bold captions that follow every word.</p></div></header>
+
+<div class="panel"><h2><span class="num">1</span>Pick a video or sound file</h2>
+<div class="row"><button class="primary" id="pick" data-lock>Choose file</button><input type="text" id="path" class="grow" placeholder="or paste the full path of the file here and press Enter" aria-label="File path"></div>
+<div class="hint" id="info" style="margin-top:8px">Nothing picked yet.</div>
+<div class="field hide" id="trackbox" style="margin-top:10px"><span>This file has more than one sound track. Which one has the voice?</span><select id="track"></select></div>
+<div class="row" style="margin-top:12px"><button class="primary" id="listen" data-lock disabled>Listen and write captions</button><button id="cancel" class="hide">Cancel</button><div class="grow"><div class="bar"><i id="bar"></i></div></div></div>
+<div class="msg" id="msg"></div><div class="err hide" id="err"></div></div>
+
+<div class="cols hide" id="work">
+<div class="panel"><h2><span class="num">2</span>Check the words</h2><p class="hint">Click a line to see it. Fix any word the app heard wrong, then press Enter.</p><div id="list"></div></div>
+<div><div class="panel"><h2><span class="num">3</span>Pick the look</h2><img id="pv" alt="Caption preview">
+<div class="grid2" style="margin-top:12px">
+<div class="field"><span>Colors</span><select id="style"></select></div>
+<div class="field"><span>Font</span><select id="font"></select></div>
+<div class="field"><span>Words at a time <b id="perv">3</b></span><input type="range" id="per" min="1" max="6" value="3"></div>
+<div class="field"><span>Size <b id="sizev">8.5</b></span><input type="range" id="size" min="4" max="14" step="0.5" value="8.5"></div>
+<div class="field"><span>Height on screen <b id="posv">68%</b></span><input type="range" id="pos" min="8" max="92" value="68"></div>
+<div class="field"><span>Outline <b id="outv">10</b></span><input type="range" id="outline" min="0" max="18" value="10"></div>
+<label class="opt"><input type="checkbox" id="caps" checked><div><b>ALL CAPS</b></div></label>
+<label class="opt"><input type="checkbox" id="highlight" checked><div><b>Light up the spoken word</b></div></label></div></div>
+<div class="panel"><h2><span class="num">4</span>Save</h2><div style="display:grid;gap:8px">
+<label class="opt"><input type="checkbox" id="overlay" checked><div><b>See-through caption layer</b><span>A clip with only the captions. Put it on the track above your video in Resolve.</span></div></label>
+<label class="opt"><input type="checkbox" id="burn"><div><b>Finished video with captions on it</b><span>A new copy of your video, ready to post.</span></div></label>
+<label class="opt"><input type="checkbox" id="srt" checked><div><b>Caption file (SRT)</b><span>Plain timed text for Resolve or YouTube.</span></div></label></div>
+<div class="row" style="margin-top:12px"><button class="primary" id="save" data-lock>Save captions</button></div><div id="outs"></div></div></div></div>
+<script src="/ui.js"></script><script>
+let cur = null, caps = [], sel = 0, pvTimer = 0;
+const style = () => ({ style: $('#style').value, font: $('#font').value, size: +$('#size').value, pos: +$('#pos').value, outline: +$('#outline').value, caps: $('#caps').checked, highlight: $('#highlight').checked });
+const tm = (t) => Math.floor(t / 60) + ':' + ('0' + (t % 60).toFixed(1)).slice(-4);
+function preview() { clearTimeout(pvTimer); pvTimer = setTimeout(async () => { if (!caps.length) return; try { const b = await api('preview', { i: sel, word: 0, style: style() }); const u = URL.createObjectURL(b); const old = $('#pv').src; $('#pv').src = u; if (old.startsWith('blob:')) URL.revokeObjectURL(old); } catch (e) { showErr(e); } }, 80); }
+function fill(v) { caps = v.caps; sel = Math.min(sel, Math.max(0, caps.length - 1)); const L = $('#list'); L.innerHTML = '';
+  caps.forEach((c, i) => { const d = document.createElement('div'); d.className = 'cap' + (i === sel ? ' sel' : ''); const s = document.createElement('small'); s.textContent = tm(c.s);
+    const inp = document.createElement('input'); inp.type = 'text'; inp.value = c.text; inp.setAttribute('aria-label', 'Caption at ' + tm(c.s));
+    inp.onfocus = () => { sel = i; document.querySelectorAll('.cap').forEach((x, k) => x.classList.toggle('sel', k === i)); preview(); };
+    inp.onchange = async () => { try { fill(await api('edit', { i, text: inp.value })); } catch (e) { showErr(e); } };
+    d.append(s, inp); L.append(d); });
+  $('#work').classList.toggle('hide', !caps.length); if (!caps.length && v.words === 0) $('#msg').textContent = 'No speech was found in this file.'; preview(); }
+async function load(path) { clearErr(); if (!path) return;
+  try { const f = await api('open', { path }); cur = f; $('#path').value = f.path; $('#work').classList.add('hide'); $('#outs').innerHTML = '';
+    $('#info').textContent = f.name + '  ·  ' + Math.floor(f.duration / 60) + ' min ' + Math.round(f.duration % 60) + ' s' + (f.width ? '  ·  video ' + f.width + ' x ' + f.height : '  ·  sound only (captions will be made tall, 1080 x 1920)');
+    $('#track').innerHTML = f.audio.map((a, i) => '<option value="' + i + '">Track ' + (i + 1) + ': ' + a.replace(/</g, '') + '</option>').join(''); $('#trackbox').classList.toggle('hide', f.audio.length < 2);
+    $('#burn').disabled = !f.width; if (!f.width) $('#burn').checked = false; $('#listen').disabled = false;
+  } catch (e) { cur = null; $('#listen').disabled = true; showErr(e); } }
+$('#pick').onclick = async () => { try { const p = await choose('media'); if (p) load(p); } catch (e) { showErr(e); } };
+$('#path').onkeydown = (e) => { if (e.key === 'Enter') load($('#path').value); };
+$('#cancel').onclick = () => api('cancel');
+$('#listen').onclick = async () => { try { await api('listen', { track: +$('#track').value || 0 }); const r = await watchJob(); if (r) { sel = 0; fill(r); } } catch (e) { showErr(e); } };
+$('#per').oninput = async () => { $('#perv').textContent = $('#per').value; try { fill(await api('regroup', { per: +$('#per').value })); } catch (e) { showErr(e); } };
+[['size', 'sizev', ''], ['pos', 'posv', '%'], ['outline', 'outv', '']].forEach(([a, b, u]) => ($('#' + a).oninput = () => { $('#' + b).textContent = $('#' + a).value + u; preview(); }));
+['style', 'font', 'caps', 'highlight'].forEach((a) => ($('#' + a).onchange = preview));
+$('#save').onclick = async () => { try { $('#outs').innerHTML = ''; await api('export', { style: style(), srt: $('#srt').checked, overlay: $('#overlay').checked, burn: $('#burn').checked });
+    const r = await watchJob(); if (r) { if (!r.outputs.length) $('#msg').textContent = 'Tick at least one thing to save.'; r.outputs.forEach((o) => $('#outs').append(outFile(o))); } } catch (e) { showErr(e); } };
+(async () => { const s = await api('setup'); $('#style').innerHTML = Object.entries(s.styles).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('');
+  $('#font').innerHTML = s.fonts.map((f) => '<option>' + f + '</option>').join(''); if (s.start) load(s.start); })();
+</script></body></html>
