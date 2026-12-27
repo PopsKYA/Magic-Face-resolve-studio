@@ -19,7 +19,7 @@ You need Windows 10 or 11 (64-bit) and an internet connection for the build.
 1. Download this project (green **Code** button, then **Download ZIP**) and unzip it.
 2. Double-click `Build.bat`.
 3. Wait for it to finish. It downloads about 1.2 GB of free parts, checks each
-   one against a known fingerprint, and puts three finished folders in `dist`.
+   one against a known fingerprint, and puts the finished folders in `dist`.
 
 After that the internet is no longer needed. To share an app, copy its whole
 folder from `dist`. To free space, delete `build\cache`.
@@ -34,12 +34,25 @@ it open) and then the app window. Each folder has a `README.txt` with the steps.
 A graphics card makes Magic Face and Voice Isolator faster. Without one they
 still work on the processor, more slowly.
 
+## Use them as effects inside DaVinci Resolve
+
+Magic Face and Capt Captions also come as Open FX effects for Resolve (free or
+Studio). The build makes a fourth folder, `Resolve Effects`. Keep it next to
+the app folders, double-click `Install Resolve effects.bat`, say Yes to
+Windows, and restart Resolve. The effects appear under **Open FX > Companion
+Apps**. `README.txt` in that folder has the steps.
+
+Voice Isolator has no effect version: Open FX effects in Resolve are
+picture-only. Capt Captions listens to the clip's file for the same reason.
+
 ## How it is put together
 
 - `src/common` is a tiny shared base: a private page on your own computer
   (address 127.0.0.1, not reachable from other computers), one background job,
   and helpers for ffmpeg.
 - `src/magic_face`, `src/voice_isolator`, `src/capt_captions` are the apps.
+- `ofx` is the Resolve effect library (C, OpenFX). It holds no AI code: it asks
+  a background engine in the app folder (`fx_server.py`) over 127.0.0.1.
 - `build/build.py` assembles each folder with its own copy of Python, the
   libraries it needs, the tools and the models.
 

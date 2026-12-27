@@ -11,6 +11,19 @@ S = dict(src='', info=None, words=[], caps=[], per=3, still={})
 
 def regroup():
     S['caps'] = engine.group(S['words'], per=S['per'], max_chars=8 + 6 * S['per'])
+    save_last()
+
+
+def save_last():
+    """Keep the latest words where the Capt Captions effect inside Resolve can pick them up."""
+    import json
+    d = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cache'), 'MagicFace', 'fx')
+    try:
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'last_captions.json'), 'w', encoding='utf8') as f:
+            json.dump(S['words'], f)
+    except OSError:
+        pass
 
 
 def view():

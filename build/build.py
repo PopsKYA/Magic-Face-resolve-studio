@@ -148,6 +148,17 @@ def build(name, spec):
     print('  done: %s  (%.0f MB)' % (dst, size / 1e6), flush=True)
 
 
+def resolve_effects():
+    """The Open FX effects for DaVinci Resolve: the small library plus its installer."""
+    dst = os.path.join(OUT, 'Resolve Effects')
+    print('Building Resolve Effects', flush=True)
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(os.path.join(REPO, 'src', 'resolve_effects'), dst)
+    shutil.copy2(os.path.join(REPO, 'ofx', 'prebuilt', 'Companion.ofx'), os.path.join(dst, 'Companion.ofx'))
+    shutil.copy2(os.path.join(REPO, 'THIRD_PARTY.md'), os.path.join(dst, 'LICENSES.txt'))
+
+
 if __name__ == '__main__':
     os.makedirs(CACHE, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
@@ -155,4 +166,6 @@ if __name__ == '__main__':
     for name, spec in APPS.items():
         if not only or name in only:
             build(name, spec)
+    if not only or 'Resolve Effects' in only:
+        resolve_effects()
     print('All done. The finished folders are in', OUT)

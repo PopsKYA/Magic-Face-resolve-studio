@@ -18,6 +18,8 @@ It relies on the free, open parts below. Each keeps its own license.
 | Python 3.12 (python-build-standalone) | Runs the apps | Python Software Foundation; build by Astral | PSF-2.0 |
 | Poppins, Anton fonts | Capt Captions: caption text | Indian Type Foundry; Vernon Adams | SIL Open Font License 1.1 (copies in the `fonts` folder) |
 | Microsoft Visual C++ runtime files | Needed by the libraries above | Microsoft | Microsoft redistributable terms |
+| OpenFX headers | The effect plugin interface used by `ofx/companion_ofx.c` (build time only) | Academy Software Foundation | BSD-3-Clause |
+| stb_truetype | Draws caption letters inside the Resolve effect | Sean Barrett | Public domain / MIT |
 
 Segment Anything 2: https://github.com/facebookresearch/sam2
 X-AnyLabeling: https://github.com/CVHub520/X-AnyLabeling
@@ -26,6 +28,8 @@ DeepFilterNet: https://github.com/Rikorose/DeepFilterNet
 Parakeet TDT 0.6B v2: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
 sherpa-onnx: https://github.com/k2-fsa/sherpa-onnx
 ONNX Runtime: https://github.com/microsoft/onnxruntime
+OpenFX: https://github.com/AcademySoftwareFoundation/openfx
+stb: https://github.com/nothings/stb
 
 These apps are not made by, endorsed by, or connected to Blackmagic Design.
 "DaVinci Resolve" is a trademark of Blackmagic Design Pty Ltd.
