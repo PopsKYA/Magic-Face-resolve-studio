@@ -14,7 +14,7 @@ and set the controls.
 | Effect | Where in the Effects panel | What it does inside Resolve |
 |---|---|---|
 | **Magic Face** | Open FX > Companion Apps | Put the target on a face or any subject. The effect follows it through the clip, then blurs it, cuts it out with a see-through background, or gives a black and white matte. |
-| **Capt Captions** | Open FX > Companion Apps | Listens to the clip's file and draws bold captions that light up each word as it is spoken. English only. |
+| **Capt Captions** | Open FX > Companion Apps | Finds the clip's file by itself, listens to it and draws captions that light up each word as it is spoken. Pick your own colors for the spoken word and the other words, ten fonts (Poppins, Anton, Montserrat, Bebas Neue, Oswald, Roboto, Open Sans, Lato, Impact, Arial), bold and italic. English only. |
 | **Voice Isolator** | Audio FX > VST Effects | Cleans the clip's file once (removes music, game sound and noise) and plays the cleaned voice in step with the clip. |
 
 Everything runs on your own computer. Nothing is uploaded.
