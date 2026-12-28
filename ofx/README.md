@@ -2,7 +2,7 @@
 
 `companion_ofx.c` is one small OpenFX library with two effects, Magic Face and Capt Captions.
 It holds no AI code. Each effect talks to a background engine from its app folder over
-127.0.0.1 (`src/magic_face/fx_server.py` on port 47631, `src/capt_captions/fx_server.py` on 47632)
+127.0.0.1 (`src/magic_face/fx_server.py` on port 47631, `src/capt_captions/fx_server.py` on 47634)
 and starts that engine when needed. `engines.txt` beside the installed library names the two app folders.
 
 Build for Windows from any computer with Python:

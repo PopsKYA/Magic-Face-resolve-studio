@@ -38,13 +38,16 @@ background and keep the face sharp.
 Export only after Show is no longer on "Set up".
 
 CAPT CAPTIONS
-Resolve does not tell an effect which file a clip came from, and effects are
-not given the clip's sound, so you point the effect at the file once.
-1. Press "Choose file and write captions".
-2. In the file picker, choose this clip's video or sound file and wait.
-3. Pick colors, font, size and height.
-The captions follow the clip's own time. If you trimmed the start of the
-clip, or the words are early or late, use "Move captions earlier or later".
+1. Press "Write captions for this clip" and wait.
+   Resolve does not tell an effect which file a clip came from, so the effect
+   works it out: it compares the clip's picture with the video files in your
+   open project, picks the one that matches, listens to it and writes the
+   captions. It also works out where a trimmed clip starts in its file.
+2. Pick colors, font, size and height.
+If it picks the wrong file, cannot tell, or the clip is sound-only, press
+"Choose the file myself" and pick the file. Save the project first if you
+only just imported the clip. If the words are early or late, use "Move
+captions earlier or later".
 To fix a wrong word: open the Capt Captions app, listen to the same file
 there, correct the words, then press "Use captions from the Capt Captions
 app" in the effect.

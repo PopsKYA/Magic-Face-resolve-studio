@@ -57,7 +57,7 @@ static void unlock(void) { pthread_mutex_unlock(&gLock); }
 #endif
 
 #define PORT_FACE 47631
-#define PORT_CAPT 47632
+#define PORT_CAPT 47634
 #define CLAMP01(v) ((v) < 0 ? 0 : (v) > 1 ? 1 : (v))
 
 static OfxHost *gHost;
@@ -620,7 +620,11 @@ static void face_describe_ctx(OfxImageEffectHandle fx) {
 
 typedef struct { int s, e; char w[40]; } Word;
 typedef struct { unsigned char *rgba; int x, y, w, h; unsigned long long key; } Layer;      /* cached drawn caption, top row first, premultiplied */
-typedef struct { Layer layer; Word *words; int nwords; unsigned long long wordsKey; } CaptInst;
+#define NPROBE 6
+#define PSIZE 128
+#define PBYTES (PSIZE * PSIZE)
+typedef struct { Layer layer; Word *words; int nwords; unsigned long long wordsKey;
+                 unsigned char probe[NPROBE][PBYTES]; double ptime[NPROBE]; int np, pnext, pw, ph; } CaptInst;     /* small pictures of the clip, for finding its file */
 
 static unsigned char *gFontData[2]; static stbtt_fontinfo gFont[2]; static int gFontOK[2];
 static const char *FONTFILE[2] = {"Poppins-Black.ttf", "Anton-Regular.ttf"};
@@ -784,6 +788,45 @@ static void capt_layer(CaptInst *ci, const Word *w, int a, int b, int hi, int W,
 
 static CaptInst *capt_inst(OfxImageEffectHandle fx) { OfxPropertySetHandle p = NULL; void *d = NULL; gFx->getPropertySet(fx, &p); gProp->propGetPointer(p, kOfxPropInstanceData, 0, &d); return (CaptInst *)d; }
 
+static double capt_fps(OfxImageEffectHandle fx, double time) {
+    static const double RATES[] = {0, 23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
+    int rate = getI(fx, "rate", time); double fps = 0;
+    if (rate > 0 && rate < 9) return RATES[rate];
+    OfxPropertySetHandle ep = NULL, cp = NULL; OfxImageClipHandle c2 = NULL;
+    gFx->getPropertySet(fx, &ep); gProp->propGetDouble(ep, kOfxImageEffectPropFrameRate, 0, &fps);
+    if (fps < 1 && gFx->clipGetHandle(fx, kOfxImageEffectSimpleSourceClipName, &c2, &cp) == kOfxStatOK && cp) gProp->propGetDouble(cp, kOfxImageEffectPropFrameRate, 0, &fps);
+    return fps < 1 ? 30 : fps;
+}
+/* a small grey copy of a frame, top row first; returns how much it varies (0 = flat) */
+static double capt_thumb(const Img *src, unsigned char *out) {
+    double sum = 0, sq = 0;
+    for (int y = 0; y < PSIZE; y++) for (int x = 0; x < PSIZE; x++) {
+        float acc = 0;
+        for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+            float p[4]; int X = src->b.x1 + (int)((x + (i + .5) / 2) * src->W / (double)PSIZE), Y = src->b.y1 + (src->H - 1 - (int)((y + (j + .5) / 2) * src->H / (double)PSIZE));
+            rd(src, X, Y, p); acc += 0.299f * CLAMP01(p[0]) + 0.587f * CLAMP01(p[1]) + 0.114f * CLAMP01(p[2]);
+        }
+        float v = acc * (255.0f / 4.0f); out[y * PSIZE + x] = (unsigned char)(v + .5f); sum += v; sq += (double)v * v;
+    }
+    double mean = sum / PBYTES; return sqrt(sq / PBYTES - mean * mean > 0 ? sq / PBYTES - mean * mean : 0);
+}
+static void capt_keep_probe(CaptInst *ci, const Img *src, double time) {
+    unsigned char *t;
+    lock();
+    int slot = -1;
+    for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) < 0.5) slot = i;
+    unlock();
+    if (slot >= 0) return;                          /* this frame is already kept */
+    t = (unsigned char *)malloc(PBYTES);
+    if (!t) return;
+    if (capt_thumb(src, t) < 5.0) { free(t); return; }      /* a black or flat frame identifies nothing */
+    lock();
+    if (ci->np < NPROBE) slot = ci->np++; else { slot = ci->pnext; ci->pnext = (ci->pnext + 1) % NPROBE; }
+    memcpy(ci->probe[slot], t, PBYTES); ci->ptime[slot] = time; ci->pw = src->W; ci->ph = src->H;
+    unlock();
+    free(t);
+}
+
 static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     double time = 0, fps = 0; OfxRectI win; OfxImageClipHandle cs = NULL, cd = NULL; Img src, dst; OfxPropertySetHandle ep = NULL;
     gProp->propGetDouble(in, kOfxPropTime, 0, &time);
@@ -794,17 +837,10 @@ static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     if (!fetch(cs, time, &src)) { release(&dst); return kOfxStatFailed; }
     if (win.x1 < dst.b.x1) win.x1 = dst.b.x1; if (win.y1 < dst.b.y1) win.y1 = dst.b.y1;
     if (win.x2 > dst.b.x2) win.x2 = dst.b.x2; if (win.y2 > dst.b.y2) win.y2 = dst.b.y2;
-    static const double RATES[] = {0, 23.976, 24, 25, 29.97, 30, 50, 59.94, 60};
-    int rate = getI(fx, "rate", time);
-    if (rate > 0 && rate < 9) fps = RATES[rate];
-    else {
-        OfxPropertySetHandle cp = NULL; OfxImageClipHandle c2 = NULL;
-        gFx->getPropertySet(fx, &ep); gProp->propGetDouble(ep, kOfxImageEffectPropFrameRate, 0, &fps);
-        if (fps < 1 && gFx->clipGetHandle(fx, kOfxImageEffectSimpleSourceClipName, &c2, &cp) == kOfxStatOK && cp) gProp->propGetDouble(cp, kOfxImageEffectPropFrameRate, 0, &fps);
-        if (fps < 1) fps = 30;
-    }
+    fps = capt_fps(fx, time); (void)ep;
     int only = getI(fx, "only", time), per = getI(fx, "per", time); if (per < 1) per = 1; if (per > 6) per = 6;
     CaptInst *ci = capt_inst(fx);
+    if (ci) capt_keep_probe(ci, &src, time);
     char *ws = getStrDup(fx, "words"); unsigned long long wk = fnv(ws, strlen(ws), 1469598103934665603ULL);
     if (ci && (wk != ci->wordsKey || !ci->words)) { free(ci->words); ci->nwords = parse_words(ws, &ci->words); ci->wordsKey = wk; }
     free(ws);
@@ -830,10 +866,9 @@ static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     if (ci && !ci->nwords && !only) {
         int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1;
         hint(&dst, &win, 6 * sc, 6 * sc, sc, "CAPT CAPTIONS: IN THE INSPECTOR PRESS", 1, 1, 1);
-        hint(&dst, &win, 6 * sc, 21 * sc, sc, "CHOOSE FILE AND WRITE CAPTIONS,", 1, 1, 1);
-        hint(&dst, &win, 6 * sc, 36 * sc, sc, "THEN PICK THIS CLIP'S VIDEO FILE.", 1, 1, 1);
+        hint(&dst, &win, 6 * sc, 21 * sc, sc, "WRITE CAPTIONS FOR THIS CLIP", 1, 1, 1);
     }
-    if (ci && !ci->nwords) { int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1; draw_note(fx, &dst, &win, 66 * sc); }
+    if (ci && !ci->nwords) { int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1; draw_note(fx, &dst, &win, 51 * sc); }
     release(&src); release(&dst);
     return kOfxStatOK;
 }
@@ -867,34 +902,100 @@ static int pick_file(char *path, size_t cap) {
 #endif
 }
 
+/* Wait for the engine to finish. Returns 0 when captions arrived, 1 when the engine could not tell which file the clip is, 2 otherwise. */
+static int capt_wait(OfxImageEffectHandle fx, const char *label) {
+    int st, res = 2; char state[32]; unsigned char *body = NULL; size_t bl = 0;
+    if (gProg) gProg->progressStart(fx, label);
+    for (int i = 0; i < 36000; i++) {       /* up to an hour */
+        SLEEP_MS(300);
+        if (http(PORT_CAPT, "GET", "/job", NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine stopped answering."); break; }
+        if (!strcmp(state, "done")) {
+            char *w = (char *)body;
+            while (w && *w == '#') {                 /* lines the engine adds when it found the file itself */
+                char *e = strchr(w, '\n'); if (e) *e = 0;
+                if (!strncmp(w, "#file=", 6)) setStr(fx, "file", w + 6);
+                else if (!strncmp(w, "#shift=", 7)) { OfxParamHandle h = par(fx, "shift"); if (h) gParam->paramSetValue(h, atof(w + 7)); }
+                w = e ? e + 1 : NULL;
+            }
+            if (w && *w) { setStr(fx, "note", ""); setStr(fx, "words", w); res = 0; } else say(fx, "No speech was found in that file.");
+            free(body); body = NULL; break;
+        }
+        if (!strcmp(state, "nofile")) { free(body); body = NULL; res = 1; break; }
+        if (!strcmp(state, "error")) { say(fx, (char *)body); free(body); body = NULL; break; }
+        if (gProg) gProg->progressUpdate(fx, atof((char *)body) / 100.0);
+        free(body); body = NULL;
+    }
+    if (gProg) gProg->progressEnd(fx);
+    return res;
+}
+/* let the user choose the clip's file, then write the captions from it */
+static void capt_choose(OfxImageEffectHandle fx) {
+    int st; char state[32]; unsigned char *body = NULL; size_t bl = 0;
+    char file[1024], enc[3200], path[3300]; getStr(fx, "file", file, sizeof file);
+    size_t l = strlen(file); while (l && (file[l - 1] == ' ' || file[l - 1] == '"')) file[--l] = 0;
+    char *f = file; while (*f == ' ' || *f == '"') f++;
+    memmove(file, f, strlen(f) + 1);
+    if (!pick_file(file, sizeof file)) return;
+    setStr(fx, "file", file); setStr(fx, "note", "");
+    url_encode(file, enc, sizeof enc); snprintf(path, sizeof path, "/listen?path=%s", enc);
+    if (request(PORT_CAPT, "GET", path, NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return; }
+    free(body);
+    if (st == 404) { say(fx, "That file was not found. Press the button again and choose the clip's file."); return; }
+    capt_wait(fx, "Capt Captions is listening");
+}
+#ifdef _WIN32
+static BOOL CALLBACK capt_title_cb(HWND h, LPARAM lp) {
+    DWORD pid = 0; wchar_t w[300];
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    if (GetWindowTextW(h, w, 300) <= 0 || wcsncmp(w, L"DaVinci Resolve", 15) || !wcsstr(w, L" - ")) return TRUE;
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, (char *)lp, 600, NULL, NULL);
+    return FALSE;
+}
+#endif
+/* Find the clip's file by its picture, then write the captions. Falls back to asking for the file. */
+static void capt_auto(OfxImageEffectHandle fx, double time) {
+    CaptInst *ci = capt_inst(fx); char title[600] = "", enc[2000], times[200] = "", path[2600], state[32];
+    unsigned char *buf = (unsigned char *)malloc((size_t)NPROBE * PBYTES), *body = NULL; size_t bl = 0; int n = 0, st, w = 0, h = 0; double range[2] = {0, 0};
+    OfxImageClipHandle cs = NULL; OfxPropertySetHandle cp = NULL;
+    if (ci) {
+        lock();
+        int order[NPROBE], k = 0;                   /* the frame on screen now first, then the others */
+        for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) < 0.5) order[k++] = i;
+        for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) >= 0.5) order[k++] = i;
+        for (int i = 0; i < k; i++) { memcpy(buf + (size_t)n * PBYTES, ci->probe[order[i]], PBYTES); snprintf(times + strlen(times), sizeof times - strlen(times), "%s%.3f", n ? "," : "", ci->ptime[order[i]]); n++; }
+        w = ci->pw; h = ci->ph;
+        unlock();
+    }
+    if (!n) {
+        free(buf);
+        say(fx, "This frame is too dark to recognise the clip. Move to a part with a clear picture and press again, or choose the file.");
+        return;
+    }
+#ifdef _WIN32
+    EnumWindows(capt_title_cb, (LPARAM)title);
+#endif
+    if (gFx->clipGetHandle(fx, kOfxImageEffectSimpleSourceClipName, &cs, &cp) == kOfxStatOK && cp) gProp->propGetDoubleN(cp, kOfxImageEffectPropFrameRange, 2, range);
+    url_encode(title, enc, sizeof enc);
+    snprintf(path, sizeof path, "/auto?title=%s&w=%d&h=%d&fps=%.4f&t=%.3f&r0=%.3f&r1=%.3f&n=%d&times=%s", enc, w, h, capt_fps(fx, time), time, range[0], range[1], n, times);
+    setStr(fx, "note", "");
+    int r = request(PORT_CAPT, "POST", path, buf, (size_t)n * PBYTES, &st, state, &body, &bl, 20);
+    free(buf); free(body);
+    if (r != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return; }
+    if (capt_wait(fx, "Capt Captions is finding this clip's file and listening") == 1) {
+        say(fx, "Could not tell which file this clip is from. Choose it in the window that opened.");
+        capt_choose(fx);
+    }
+}
+
 static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
-    char *type = NULL, *name = NULL, *why = NULL;
+    char *type = NULL, *name = NULL, *why = NULL; double time = 0;
     gProp->propGetString(in, kOfxPropType, 0, &type); gProp->propGetString(in, kOfxPropName, 0, &name); gProp->propGetString(in, kOfxPropChangeReason, 0, &why);
+    gProp->propGetDouble(in, kOfxPropTime, 0, &time);
     if (!type || strcmp(type, kOfxTypeParameter) || !name || !why || strcmp(why, kOfxChangeUserEdited)) return kOfxStatReplyDefault;
     int st; char state[32]; unsigned char *body = NULL; size_t bl = 0;
-    if (!strcmp(name, "listen")) {
-        char file[1024], enc[3200], path[3300]; getStr(fx, "file", file, sizeof file);
-        size_t l = strlen(file); while (l && (file[l - 1] == ' ' || file[l - 1] == '"')) file[--l] = 0;
-        char *f = file; while (*f == ' ' || *f == '"') f++;
-        memmove(file, f, strlen(f) + 1); f = file;
-        if (!pick_file(file, sizeof file)) return kOfxStatOK;
-        setStr(fx, "file", file); setStr(fx, "note", "");
-        url_encode(f, enc, sizeof enc); snprintf(path, sizeof path, "/listen?path=%s", enc);
-        if (request(PORT_CAPT, "GET", path, NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return kOfxStatOK; }
-        free(body); body = NULL;
-        if (st == 404) { say(fx, "That file was not found. Press the button again and choose the clip's file."); return kOfxStatOK; }
-        if (gProg) gProg->progressStart(fx, "Capt Captions is listening");
-        for (int i = 0; i < 36000; i++) {       /* up to an hour */
-            SLEEP_MS(300);
-            if (http(PORT_CAPT, "GET", "/job", NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine stopped answering."); break; }
-            if (!strcmp(state, "done")) { if (bl) { setStr(fx, "note", ""); setStr(fx, "words", (char *)body); } else say(fx, "No speech was found in that file."); free(body); body = NULL; break; }
-            if (!strcmp(state, "error")) { say(fx, (char *)body); free(body); body = NULL; break; }
-            if (gProg) gProg->progressUpdate(fx, atof((char *)body) / 100.0);
-            free(body); body = NULL;
-        }
-        if (gProg) gProg->progressEnd(fx);
-        return kOfxStatOK;
-    }
+    if (!strcmp(name, "auto")) { capt_auto(fx, time); return kOfxStatOK; }
+    if (!strcmp(name, "listen")) { capt_choose(fx); return kOfxStatOK; }
     if (!strcmp(name, "fromapp")) {
         if (request(PORT_CAPT, "GET", "/last", NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return kOfxStatOK; }
         if (st == 200 && bl) { setStr(fx, "note", ""); setStr(fx, "words", (char *)body); } else say(fx, "There are no captions from the Capt Captions app yet. Open the app, listen to a clip there, then press this again.");
@@ -907,9 +1008,10 @@ static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) 
 
 static void capt_describe_ctx(OfxImageEffectHandle fx) {
     OfxParamSetHandle ps = NULL; gFx->getParamSet(fx, &ps);
-    OfxPropertySetHandle p = def(ps, kOfxParamTypeString, "file", "File (the button below fills this in)", "Resolve effects cannot hear a clip, so the effect listens to the clip's file. The button below lets you choose it.");
+    defButton(ps, "auto", "Write captions for this clip", "Finds this clip's file among the project's media by its picture, listens to it and writes the captions.");
+    defButton(ps, "listen", "Choose the file myself", "Opens a file picker. Use this if the wrong file was found, or for a sound-only file.");
+    OfxPropertySetHandle p = def(ps, kOfxParamTypeString, "file", "File the captions came from", "Filled in by the buttons above.");
     setS(p, kOfxParamPropStringMode, 0, kOfxParamStringIsFilePath); setS(p, kOfxParamPropDefault, 0, ""); setI(p, kOfxParamPropEvaluateOnChange, 0, 0);
-    defButton(ps, "listen", "Choose file and write captions", "Opens a file picker. Choose this clip's video or sound file and the captions are written from it.");
     defButton(ps, "fromapp", "Use captions from the Capt Captions app", "Brings in the captions you last made or corrected in the Capt Captions app.");
     defDouble(ps, "shift", "Move captions earlier or later (seconds)", "Use this if the words appear too early or too late.", 0, -600, 600);
     defChoice(ps, "rate", "Timeline frame rate", "Leave on Automatic unless the captions drift further out of step as the clip plays.", 0, 9, "Automatic", "23.976", "24", "25", "29.97", "30", "50", "59.94", "60");
