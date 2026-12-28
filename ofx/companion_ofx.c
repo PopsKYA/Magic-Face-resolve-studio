@@ -216,6 +216,10 @@ static void defChoice(OfxParamSetHandle ps, const char *name, const char *label,
     va_end(ap);
     setI(p, kOfxParamPropDefault, 0, d);
 }
+static void defRGB(OfxParamSetHandle ps, const char *name, const char *label, const char *hint, double r, double g, double b) {
+    OfxPropertySetHandle p = def(ps, kOfxParamTypeRGB, name, label, hint);
+    setD(p, kOfxParamPropDefault, 0, r); setD(p, kOfxParamPropDefault, 1, g); setD(p, kOfxParamPropDefault, 2, b);
+}
 static void defBool(OfxParamSetHandle ps, const char *name, const char *label, const char *hint, int d) {
     setI(def(ps, kOfxParamTypeBoolean, name, label, hint), kOfxParamPropDefault, 0, d);
 }
@@ -234,6 +238,11 @@ static OfxParamHandle par(OfxImageEffectHandle fx, const char *name) {
 }
 static double getD(OfxImageEffectHandle fx, const char *n, double t) { double v = 0; OfxParamHandle h = par(fx, n); if (h) gParam->paramGetValueAtTime(h, t, &v); return v; }
 static int getI(OfxImageEffectHandle fx, const char *n, double t) { int v = 0; OfxParamHandle h = par(fx, n); if (h) gParam->paramGetValueAtTime(h, t, &v); return v; }
+static void getRGB(OfxImageEffectHandle fx, const char *n, double t, float *out, float r, float g, float b) {
+    double v[3] = {r, g, b}; OfxParamHandle h = par(fx, n);
+    if (h) gParam->paramGetValueAtTime(h, t, &v[0], &v[1], &v[2]);
+    for (int i = 0; i < 3; i++) out[i] = (float)(v[i] < 0 ? 0 : v[i] > 1 ? 1 : v[i]);
+}
 static void getStr(OfxImageEffectHandle fx, const char *n, char *out, size_t cap) {
     char *v = NULL; OfxParamHandle h = par(fx, n); out[0] = 0;
     if (h && gParam->paramGetValue(h, &v) == kOfxStatOK && v) { strncpy(out, v, cap - 1); out[cap - 1] = 0; }
@@ -629,18 +638,36 @@ typedef struct { Layer layer; Word *words; int nwords; unsigned long long wordsK
    copies of the effect, because Resolve draws with one copy and runs the buttons on another. */
 static struct { unsigned char probe[NPROBE][PBYTES]; double ptime[NPROBE]; time_t when[NPROBE]; int np, pnext, pw, ph; } gSeen;
 
-static unsigned char *gFontData[2]; static stbtt_fontinfo gFont[2]; static int gFontOK[2];
-static const char *FONTFILE[2] = {"Poppins-Black.ttf", "Anton-Regular.ttf"};
+/* The ten caption fonts. Each has up to four files: regular, bold, italic, bold italic. A missing one is
+   made from the nearest: slanted for italic, thickened for bold. "heavy" faces are already bold as they are. */
+typedef struct { const char *name; const char *file[4]; int system, heavy; } Family;
+#define NFAMILY 10
+static const Family FAMILY[NFAMILY] = {
+    {"Poppins",    {"Poppins-Regular.ttf", "Poppins-Black.ttf", "Poppins-Italic.ttf", "Poppins-BlackItalic.ttf"}, 0, 0},
+    {"Anton",      {"Anton-Regular.ttf", NULL, NULL, NULL}, 0, 1},
+    {"Montserrat", {"Montserrat-Regular.ttf", "Montserrat-ExtraBold.ttf", "Montserrat-Italic.ttf", "Montserrat-ExtraBoldItalic.ttf"}, 0, 0},
+    {"Bebas Neue", {"BebasNeue-Regular.ttf", NULL, NULL, NULL}, 0, 1},
+    {"Oswald",     {"Oswald-Regular.ttf", "Oswald-Bold.ttf", NULL, NULL}, 0, 0},
+    {"Roboto",     {"Roboto-Regular.ttf", "Roboto-Black.ttf", "Roboto-Italic.ttf", "Roboto-BlackItalic.ttf"}, 0, 0},
+    {"Open Sans",  {"OpenSans-Regular.ttf", "OpenSans-ExtraBold.ttf", "OpenSans-Italic.ttf", "OpenSans-ExtraBoldItalic.ttf"}, 0, 0},
+    {"Lato",       {"Lato-Regular.ttf", "Lato-Black.ttf", "Lato-Italic.ttf", "Lato-BlackItalic.ttf"}, 0, 0},
+    {"Impact",     {"impact.ttf", NULL, NULL, NULL}, 1, 1},
+    {"Arial",      {"arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"}, 1, 0},
+};
+static unsigned char *gFontData[NFAMILY * 4]; static stbtt_fontinfo gFont[NFAMILY * 4]; static int gFontOK[NFAMILY * 4];
 static int font_ready_locked(int i);
 static int font_ready(int i) { lock(); int r = font_ready_locked(i); unlock(); return r; }
 static int font_ready_locked(int i) {
     if (gFontOK[i]) return gFontOK[i] > 0;
     gFontOK[i] = -1; load_engine_dirs();
+    const Family *fam = &FAMILY[i / 4]; const char *file = fam->file[i % 4];
+    if (!file) return 0;
     char p[800];
 #ifdef _WIN32
-    snprintf(p, sizeof p, "%s\\fonts\\%s", gDirCapt, FONTFILE[i]);
+    if (fam->system) { wchar_t w[300]; char win[400] = "C:\\Windows"; if (GetWindowsDirectoryW(w, 300)) WideCharToMultiByte(CP_UTF8, 0, w, -1, win, sizeof win, NULL, NULL); snprintf(p, sizeof p, "%s\\Fonts\\%s", win, file); }
+    else snprintf(p, sizeof p, "%s\\fonts\\%s", gDirCapt, file);
 #else
-    snprintf(p, sizeof p, "%s/fonts/%s", gDirCapt, FONTFILE[i]);
+    snprintf(p, sizeof p, "%s/fonts/%s", gDirCapt, file);
 #endif
     FILE *f = open_u8(p); if (!f) return 0;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
@@ -650,6 +677,20 @@ static int font_ready_locked(int i) {
     int off = n > 1024 ? stbtt_GetFontOffsetForIndex(d, 0) : -1;       /* a damaged or missing font file must not take Resolve down */
     if (off < 0 || !stbtt_InitFont(&gFont[i], d, off)) { free(d); return 0; }
     gFontData[i] = d; gFontOK[i] = 1; return 1;
+}
+/* The font file to use for a family and style, and what still has to be faked. Returns -1 when nothing loads. */
+static int font_pick(int family, int bold, int italic, int *fake_bold, int *fake_italic) {
+    if (family < 0 || family >= NFAMILY) family = 0;
+    const Family *fam = &FAMILY[family];
+    int tries[4][3] = {{bold + 2 * italic, 0, 0}, {bold, 0, italic}, {2 * italic, bold, 0}, {0, bold, italic}};
+    for (int t = 0; t < 4; t++) {
+        int slot = family * 4 + tries[t][0];
+        if (fam->file[tries[t][0]] && font_ready(slot)) { *fake_bold = tries[t][1] && !fam->heavy; *fake_italic = tries[t][2]; return slot; }
+    }
+    *fake_bold = 0; *fake_italic = italic;
+    if (font_ready(1)) return 1;                    /* Poppins Black, then Anton: the two that were always there */
+    if (font_ready(4)) return 4;
+    return -1;
 }
 
 static unsigned long long fnv(const void *d, size_t n, unsigned long long h) { const unsigned char *p = (const unsigned char *)d; while (n--) { h ^= *p++; h *= 1099511628211ULL; } return h; }
@@ -698,7 +739,7 @@ static float text_width(const stbtt_fontinfo *f, float sc, const char *s) {
     while (*s) { int c = next_cp(&s), adv, lsb; if (prev) w += sc * stbtt_GetCodepointKernAdvance(f, prev, c); stbtt_GetCodepointHMetrics(f, c, &adv, &lsb); w += sc * adv; prev = c; }
     return w;
 }
-static void text_draw(const stbtt_fontinfo *f, float sc, const char *s, float x, float base, unsigned char *cov, int cw, int chh) {
+static void text_draw(const stbtt_fontinfo *f, float sc, const char *s, float x, float base, unsigned char *cov, int cw, int chh, float slant) {
     int prev = 0;
     while (*s) {
         int c = next_cp(&s), adv, lsb, x0, y0, x1, y1;
@@ -712,73 +753,97 @@ static void text_draw(const stbtt_fontinfo *f, float sc, const char *s, float x,
             stbtt_MakeCodepointBitmapSubpixel(f, g, gw, gh, gw, sc, sc, sx, sy, c);
             int ox = (int)floorf(x) + x0, oy = (int)floorf(base) + y0;
             for (int j = 0; j < gh; j++) { int Y = oy + j; if (Y < 0 || Y >= chh) continue;
-                for (int i = 0; i < gw; i++) { int X = ox + i; if (X < 0 || X >= cw) continue; unsigned char *d = cov + (size_t)Y * cw + X; if (g[j * gw + i] > *d) *d = g[j * gw + i]; } }
+                float sh = slant * (base - (float)Y); int si = (int)floorf(sh); float fr = sh - (float)si;      /* italic made by leaning each row */
+                for (int i = 0; i < gw; i++) {
+                    int v = g[j * gw + i]; if (!v) continue;
+                    int X = ox + i + si;
+                    if (fr < 0.02f) { if (X >= 0 && X < cw) { unsigned char *d = cov + (size_t)Y * cw + X; if (v > *d) *d = (unsigned char)v; } continue; }
+                    int v0 = (int)(v * (1 - fr) + .5f), v1 = (int)(v * fr + .5f);
+                    if (X >= 0 && X < cw) { unsigned char *d = cov + (size_t)Y * cw + X; int t = *d + v0; *d = (unsigned char)(t > 255 ? 255 : t); }
+                    if (X + 1 >= 0 && X + 1 < cw) { unsigned char *d = cov + (size_t)Y * cw + X + 1; int t = *d + v1; *d = (unsigned char)(t > 255 ? 255 : t); }
+                } }
             free(g);
         }
         x += sc * adv; prev = c;
     }
 }
 
+/* grow a coverage map by a round brush of radius r (dst starts empty or holds something to keep) */
+static void dilate_round(const unsigned char *src, unsigned char *dst, int w, int h, int r) {
+    unsigned char *tmp = (unsigned char *)calloc((size_t)w * 2 + 2, 1);
+    for (int dy = -r; dy <= r; dy++) {
+        int dx = (int)sqrt((double)r * r - (double)dy * dy);
+        for (int y = 0; y < h; y++) { int sy = y + dy; if (sy < 0 || sy >= h) continue;
+            const unsigned char *srow = src + (size_t)sy * w; unsigned char *drow = dst + (size_t)y * w;
+            /* horizontal max of radius dx (van Herk running maxima; plain loop near the edges) */
+            unsigned char *lft = tmp, *rgt = tmp + w;
+            int win = 2 * dx + 1;
+            if (dx == 0) { for (int x = 0; x < w; x++) if (srow[x] > drow[x]) drow[x] = srow[x]; continue; }
+            for (int x = 0; x < w; x++) lft[x] = (x % win == 0) ? srow[x] : (srow[x] > lft[x - 1] ? srow[x] : lft[x - 1]);
+            for (int x = w - 1; x >= 0; x--) rgt[x] = (x == w - 1 || (x + 1) % win == 0) ? srow[x] : (srow[x] > rgt[x + 1] ? srow[x] : rgt[x + 1]);
+            for (int x = 0; x < w; x++) {
+                unsigned char m = 0;
+                if (x - dx < 0 || x + dx >= w) { for (int i = x - dx; i <= x + dx; i++) if (i >= 0 && i < w && srow[i] > m) m = srow[i]; }
+                else m = rgt[x - dx] > lft[x + dx] ? rgt[x - dx] : lft[x + dx];
+                if (m > drow[x]) drow[x] = m;
+            }
+        }
+    }
+    free(tmp);
+}
+
+typedef struct { int family, bold, italic, colors, caps, light; double size, pos, outline; float text[3], pop[3]; } CapStyle;
+
 /* Draw one caption into the instance's layer (reused while the same caption and word are showing). */
-static void capt_layer(CaptInst *ci, const Word *w, int a, int b, int hi, int W, int H, int font, int style, double size, double pos, double outline, int caps, int light) {
-    struct { int a, b, hi, W, H, font, style, caps, light; double size, pos, outline; } k; memset(&k, 0, sizeof k);
-    k.a = a; k.b = b; k.hi = light ? hi : -1; k.W = W; k.H = H; k.font = font; k.style = style; k.caps = caps; k.light = light; k.size = size; k.pos = pos; k.outline = outline;
+static void capt_layer(CaptInst *ci, const Word *w, int a, int b, int hi, int W, int H, const CapStyle *cs) {
+    struct { int a, b, hi, W, H; CapStyle cs; } k; memset(&k, 0, sizeof k);
+    k.a = a; k.b = b; k.hi = cs->light ? hi : -1; k.W = W; k.H = H; k.cs = *cs;
     unsigned long long key = fnv(&k, sizeof k, ci->wordsKey);
     Layer *L = &ci->layer;
     if (L->rgba && L->key == key) return;
     free(L->rgba); L->rgba = NULL; L->key = key; L->w = L->h = 0;
-    if (!font_ready(font)) { font = 1 - font; if (!font_ready(font)) return; }
+    int fake_bold = 0, fake_italic = 0, caps = cs->caps, light = cs->light;
+    int font = font_pick(cs->family, cs->bold, cs->italic, &fake_bold, &fake_italic);
+    if (font < 0) return;
     const stbtt_fontinfo *f = &gFont[font];
+    double size = cs->size, pos = cs->pos, outline = cs->outline;
     float px = (float)(W * size / 100.0); if (px < 12) px = 12;
-    float sc = stbtt_ScaleForMappingEmToPixels(f, px);
+    float sc = stbtt_ScaleForMappingEmToPixels(f, px), slant = fake_italic ? 0.2f : 0.0f;
     int sw = (int)(px * outline / 100.0); if (outline > 0 && sw < 2) sw = 2;
+    int fat = fake_bold ? (int)(px / 38.0f + 0.5f) : 0; if (fake_bold && fat < 1) fat = 1;
     int asc, desc, gap, adv, lsb; stbtt_GetFontVMetrics(f, &asc, &desc, &gap); stbtt_GetCodepointHMetrics(f, ' ', &adv, &lsb);
-    float space = adv * sc + sw * 0.7f, lh = (asc - desc) * sc * 0.98f, maxw = W * 0.88f;
+    float space = adv * sc + sw * 0.7f + 2 * fat, lh = (asc - desc) * sc * 0.98f, maxw = W * 0.88f;
     int nw = b - a; if (nw > 12) nw = 12;
     char txt[12][44]; float ww[12], wx[12]; int line[12], nl = 1; float lw[12] = {0};
     for (int i = 0; i < nw; i++) {
         strcpy(txt[i], w[a + i].w);
         size_t l = strlen(txt[i]); while (l && strchr(".,;:", txt[i][l - 1])) txt[i][--l] = 0;
         if (caps) for (char *c = txt[i]; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
-        ww[i] = text_width(f, sc, txt[i]);
+        ww[i] = text_width(f, sc, txt[i]) + 2 * fat;
         if (lw[nl - 1] > 0 && lw[nl - 1] + space + ww[i] > maxw && nl < 12) nl++;
         wx[i] = lw[nl - 1] > 0 ? lw[nl - 1] + space : 0; lw[nl - 1] = wx[i] + ww[i]; line[i] = nl - 1;
     }
     float widest = 0; for (int i = 0; i < nl; i++) if (lw[i] > widest) widest = lw[i];
-    int pad = sw + 3, lw_px = (int)ceilf(widest) + 2 * pad, lh_px = (int)ceilf(lh * nl) + 2 * pad;
+    int lean = (int)ceilf(slant * asc * sc) + 1;                   /* room for the tops of leaning letters */
+    int pad = sw + fat + 3 + (fake_italic ? lean : 0), lw_px = (int)ceilf(widest) + 2 * pad, lh_px = (int)ceilf(lh * nl) + 2 * pad;
     if (lw_px > W + 2 * pad) lw_px = W + 2 * pad;
     int y0 = (int)(H * pos / 100.0 - lh * nl / 2.0); if (y0 < sw + 2) y0 = sw + 2; if (y0 > H - (int)(lh * nl) - sw - 2) y0 = H - (int)(lh * nl) - sw - 2;
     size_t N = (size_t)lw_px * lh_px;
     unsigned char *base = (unsigned char *)calloc(N, 1), *pop = (unsigned char *)calloc(N, 1), *all = (unsigned char *)calloc(N, 1), *out = (unsigned char *)calloc(N, 1);
     for (int i = 0; i < nw; i++) {
-        float x = pad + (widest - lw[line[i]]) / 2 + wx[i], bl = pad + line[i] * lh + asc * sc;
-        text_draw(f, sc, txt[i], x, bl, (light && a + i == hi) ? pop : base, lw_px, lh_px);
+        float x = pad + (widest - lw[line[i]]) / 2 + wx[i] + fat - (fake_italic ? slant * asc * sc * 0.35f : 0), bl = pad + line[i] * lh + asc * sc;
+        text_draw(f, sc, txt[i], x, bl, (light && a + i == hi) ? pop : base, lw_px, lh_px, slant);
+    }
+    if (fat > 0) {                                  /* bold made by thickening the letters */
+        unsigned char *t = (unsigned char *)calloc(N, 1);
+        dilate_round(base, t, lw_px, lh_px, fat); memcpy(base, t, N); memset(t, 0, N);
+        dilate_round(pop, t, lw_px, lh_px, fat); memcpy(pop, t, N);
+        free(t);
     }
     for (size_t i = 0; i < N; i++) all[i] = base[i] > pop[i] ? base[i] : pop[i];
-    if (sw > 0) {      /* outline = the text grown by a round brush */
-        unsigned char *tmp = (unsigned char *)calloc((size_t)lw_px * 2 + 2, 1);
-        for (int dy = -sw; dy <= sw; dy++) {
-            int dx = (int)sqrt((double)sw * sw - (double)dy * dy);
-            for (int y = 0; y < lh_px; y++) { int sy = y + dy; if (sy < 0 || sy >= lh_px) continue;
-                const unsigned char *srow = all + (size_t)sy * lw_px; unsigned char *drow = out + (size_t)y * lw_px;
-                /* horizontal max of radius dx (van Herk running maxima; plain loop near the edges) */
-                unsigned char *lft = tmp, *rgt = tmp + lw_px;
-                int win = 2 * dx + 1;
-                if (dx == 0) { for (int x = 0; x < lw_px; x++) if (srow[x] > drow[x]) drow[x] = srow[x]; continue; }
-                for (int x = 0; x < lw_px; x++) lft[x] = (x % win == 0) ? srow[x] : (srow[x] > lft[x - 1] ? srow[x] : lft[x - 1]);
-                for (int x = lw_px - 1; x >= 0; x--) rgt[x] = (x == lw_px - 1 || (x + 1) % win == 0) ? srow[x] : (srow[x] > rgt[x + 1] ? srow[x] : rgt[x + 1]);
-                for (int x = 0; x < lw_px; x++) {
-                    unsigned char m = 0;
-                    if (x - dx < 0 || x + dx >= lw_px) { for (int i = x - dx; i <= x + dx; i++) if (i >= 0 && i < lw_px && srow[i] > m) m = srow[i]; }
-                    else m = rgt[x - dx] > lft[x + dx] ? rgt[x - dx] : lft[x + dx];
-                    if (m > drow[x]) drow[x] = m;
-                }
-            }
-        }
-        free(tmp);
-    }
+    if (sw > 0) dilate_round(all, out, lw_px, lh_px, sw);      /* outline = the text grown by a round brush */
     L->rgba = (unsigned char *)malloc(N * 4); L->w = lw_px; L->h = lh_px; L->x = (int)((W - widest) / 2) - pad; L->y = y0 - pad;
-    const float *cb = STYLE[style & 3][0], *cp = STYLE[style & 3][1];
+    const float *cb = cs->colors == 4 ? cs->text : STYLE[cs->colors & 3][0], *cp = cs->colors == 4 ? cs->pop : STYLE[cs->colors & 3][1];
     for (size_t i = 0; i < N; i++) {
         float ao = out[i] / 255.f, ab = base[i] / 255.f, ap = pop[i] / 255.f, at = ab > ap ? ab : ap;
         float A = ao > at ? ao : at, r = 0, g = 0, bl2 = 0;       /* black outline underneath, then the letters */
@@ -851,7 +916,12 @@ static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     int a = 0, b = 0, hi = 0, W = src.W, H = src.H, show = 0;
     int ms = (int)lround((time / fps + getD(fx, "shift", time)) * 1000.0);
     if (ci && ci->nwords && capt_at(ci->words, ci->nwords, per, ms, &a, &b, &hi)) {
-        capt_layer(ci, ci->words, a, b, hi, W, H, getI(fx, "font", time), getI(fx, "colors", time), getD(fx, "size", time), getD(fx, "height", time), getD(fx, "outline", time), getI(fx, "caps", time), getI(fx, "light", time));
+        CapStyle cst; memset(&cst, 0, sizeof cst);
+        cst.family = getI(fx, "font", time); cst.bold = getI(fx, "bold", time) != 0; cst.italic = getI(fx, "italic", time) != 0;
+        cst.colors = getI(fx, "colors", time); cst.caps = getI(fx, "caps", time) != 0; cst.light = getI(fx, "light", time) != 0;
+        cst.size = getD(fx, "size", time); cst.pos = getD(fx, "height", time); cst.outline = getD(fx, "outline", time);
+        getRGB(fx, "textcolor", time, cst.text, 1, 1, 1); getRGB(fx, "popcolor", time, cst.pop, 1, 0.851f, 0.18f);
+        capt_layer(ci, ci->words, a, b, hi, W, H, &cst);
         show = ci->layer.rgba != NULL;
     }
     const Layer *L = ci ? &ci->layer : NULL;
@@ -1015,6 +1085,11 @@ static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) 
     if (!type || strcmp(type, kOfxTypeParameter) || !name || !why || strcmp(why, kOfxChangeUserEdited)) return kOfxStatReplyDefault;
     int st; char state[32]; unsigned char *body = NULL; size_t bl = 0;
     if (!strcmp(name, "auto")) { capt_auto(fx, time); return kOfxStatOK; }
+    if (!strcmp(name, "popcolor") || !strcmp(name, "textcolor")) {      /* picking a color means: use my colors */
+        OfxParamHandle h = par(fx, "colors"); int cur = 0;
+        if (h && gParam->paramGetValue(h, &cur) == kOfxStatOK && cur != 4) gParam->paramSetValue(h, 4);
+        return kOfxStatOK;
+    }
     if (!strcmp(name, "listen")) { capt_choose(fx); return kOfxStatOK; }
     if (!strcmp(name, "fromapp")) {
         if (request(PORT_CAPT, "GET", "/last", NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return kOfxStatOK; }
@@ -1035,8 +1110,12 @@ static void capt_describe_ctx(OfxImageEffectHandle fx) {
     defButton(ps, "fromapp", "Use captions from the Capt Captions app", "Brings in the captions you last made or corrected in the Capt Captions app.");
     defDouble(ps, "shift", "Move captions earlier or later (seconds)", "Use this if the words appear too early or too late.", 0, -600, 600);
     defChoice(ps, "rate", "Timeline frame rate", "Leave on Automatic unless the captions drift further out of step as the clip plays.", 0, 9, "Automatic", "23.976", "24", "25", "29.97", "30", "50", "59.94", "60");
-    defChoice(ps, "colors", "Colors", NULL, 0, 4, "White with yellow pop", "White with orange pop", "All yellow", "All white");
-    defChoice(ps, "font", "Font", NULL, 0, 2, "Poppins Black", "Anton");
+    defChoice(ps, "colors", "Colors", "Custom uses the two colors below.", 0, 5, "White with yellow pop", "White with orange pop", "All yellow", "All white", "Custom (the two colors below)");
+    defRGB(ps, "popcolor", "Spoken word color", "Click the color to open the color picker. Choosing a color here switches Colors to Custom.", 1.0, 0.851, 0.18);
+    defRGB(ps, "textcolor", "Other words color", "Click the color to open the color picker. Choosing a color here switches Colors to Custom.", 1.0, 1.0, 1.0);
+    defChoice(ps, "font", "Font", NULL, 0, 10, "Poppins", "Anton", "Montserrat", "Bebas Neue", "Oswald", "Roboto", "Open Sans", "Lato", "Impact", "Arial");
+    defBool(ps, "bold", "Bold", NULL, 1);
+    defBool(ps, "italic", "Italic", NULL, 0);
     OfxPropertySetHandle q = def(ps, kOfxParamTypeInteger, "per", "Words at a time", NULL);
     setI(q, kOfxParamPropDefault, 0, 3); setI(q, kOfxParamPropMin, 0, 1); setI(q, kOfxParamPropMax, 0, 6); setI(q, kOfxParamPropDisplayMin, 0, 1); setI(q, kOfxParamPropDisplayMax, 0, 6);
     defDouble(ps, "size", "Size", NULL, 8.5, 4, 14);

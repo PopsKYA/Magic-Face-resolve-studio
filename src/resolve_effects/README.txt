@@ -44,6 +44,10 @@ CAPT CAPTIONS
    open project, picks the one that matches, listens to it and writes the
    captions. It also works out where a trimmed clip starts in its file.
 2. Pick colors, font, size and height.
+   Colors: choose a ready-made pair, or click "Spoken word color" (or "Other
+   words color") to open Resolve's color picker and choose your own.
+   Font: Poppins, Anton, Montserrat, Bebas Neue, Oswald, Roboto, Open Sans,
+   Lato, Impact or Arial, each with Bold and Italic.
 If it picks the wrong file, cannot tell, or the clip is sound-only, press
 "Choose the file myself" and pick the file. Save the project first if you
 only just imported the clip. If the words are early or late, use "Move

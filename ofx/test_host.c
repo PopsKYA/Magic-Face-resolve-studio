@@ -41,7 +41,7 @@ static OfxStatus pGetIN(OfxPropertySetHandle h, const char *k, int n, int *v) { 
 static OfxStatus pNo() { return kOfxStatErrUnsupported; }
 static OfxPropertySuiteV1 propSuite = {pSetP, pSetS, pSetD, pSetI, (void *)pNo, (void *)pNo, pSetDN, pSetIN, pGetP, pGetS, pGetD, pGetI, (void *)pNo, (void *)pNo, pGetDN, pGetIN, (void *)pNo, (void *)pNo};
 
-typedef struct { char name[40], type[40]; PS props; double d; int i; char *s; } Param;
+typedef struct { char name[40], type[40]; PS props; double d; int i; char *s; double c[3]; } Param;
 typedef struct { PS props; Param par[40]; int npar; PS clipSrc, clipOut; } Effect;
 static int W, H, NF, BPC = 4; static unsigned char *frames; static unsigned char *outbuf; static Effect FX;
 static struct { PS ps; int used; } imgs[8];
@@ -73,7 +73,8 @@ static OfxStatus parDefine(OfxParamSetHandle ps, const char *type, const char *n
 static OfxStatus parGetHandle(OfxParamSetHandle ps, const char *name, OfxParamHandle *h, OfxPropertySetHandle *p) {
     Param *q = findPar((Effect *)ps, name); if (!q) return kOfxStatErrUnknown; *h = (OfxParamHandle)q; if (p) *p = (OfxPropertySetHandle)&q->props; return kOfxStatOK; }
 static void parRead(Param *q, va_list ap) {
-    if (!strcmp(q->type, kOfxParamTypeDouble)) *va_arg(ap, double *) = q->d;
+    if (!strcmp(q->type, kOfxParamTypeRGB)) { for (int k = 0; k < 3; k++) *va_arg(ap, double *) = q->c[k]; }
+    else if (!strcmp(q->type, kOfxParamTypeDouble)) *va_arg(ap, double *) = q->d;
     else if (!strcmp(q->type, kOfxParamTypeString)) *va_arg(ap, char **) = q->s;
     else *va_arg(ap, int *) = q->i;
 }
@@ -81,7 +82,8 @@ static OfxStatus parGet(OfxParamHandle h, ...) { va_list ap; va_start(ap, h); pa
 static OfxStatus parGetAt(OfxParamHandle h, OfxTime t, ...) { va_list ap; va_start(ap, t); parRead((Param *)h, ap); va_end(ap); return kOfxStatOK; }
 static OfxStatus parSet(OfxParamHandle h, ...) {
     Param *q = (Param *)h; va_list ap; va_start(ap, h);
-    if (!strcmp(q->type, kOfxParamTypeDouble)) q->d = va_arg(ap, double);
+    if (!strcmp(q->type, kOfxParamTypeRGB)) { for (int k = 0; k < 3; k++) q->c[k] = va_arg(ap, double); }
+    else if (!strcmp(q->type, kOfxParamTypeDouble)) q->d = va_arg(ap, double);
     else if (!strcmp(q->type, kOfxParamTypeString)) { free(q->s); q->s = strdup(va_arg(ap, const char *)); }
     else q->i = va_arg(ap, int);
     va_end(ap); return kOfxStatOK;
@@ -116,13 +118,13 @@ int main(int argc, char **argv) {
     printf("describe %d\n", act(kOfxActionDescribe, NULL));
     PS ctx = {0}; pSetS((OfxPropertySetHandle)&ctx, kOfxImageEffectPropContext, 0, kOfxImageEffectContextFilter);
     printf("describeInContext %d\n", act(kOfxImageEffectActionDescribeInContext, &ctx));
-    for (int k = 0; k < FX.npar; k++) { Param *q = &FX.par[k]; Ent *e = ent(&q->props, kOfxParamPropDefault, 0); if (e) { q->d = e->d[0]; q->i = e->i[0]; if (e->s[0]) { free(q->s); q->s = strdup(e->s[0]); } }
+    for (int k = 0; k < FX.npar; k++) { Param *q = &FX.par[k]; Ent *e = ent(&q->props, kOfxParamPropDefault, 0); if (e) { q->d = e->d[0]; q->i = e->i[0]; q->c[0] = e->d[0]; q->c[1] = e->d[1]; q->c[2] = e->d[2]; if (e->s[0]) { free(q->s); q->s = strdup(e->s[0]); } }
         Ent *l = ent(&q->props, kOfxPropLabel, 0); printf("  param %-8s %-26s \"%s\"\n", q->name, q->type + 12, l ? l->s[0] : ""); }
     double r[2] = {0, NF - 1}; pSetDN((OfxPropertySetHandle)&FX.clipSrc, kOfxImageEffectPropFrameRange, 2, r); pSetD((OfxPropertySetHandle)&FX.props, kOfxImageEffectPropFrameRate, 0, argc > 7 ? atof(argv[7]) : 10.0);
     printf("createInstance %d\n", act(kOfxActionCreateInstance, NULL));
     char cmd[32], a[4096], b[4096];
     while (scanf("%31s", cmd) == 1) {
-        if (!strcmp(cmd, "set")) { scanf("%4095s %4095[^\n]", a, b); Param *q = findPar(&FX, a); if (!q) { printf("no param %s\n", a); continue; } if (!strcmp(q->type, kOfxParamTypeDouble)) q->d = atof(b); else if (!strcmp(q->type, kOfxParamTypeString)) { free(q->s); q->s = strdup(b); } else q->i = atoi(b); }
+        if (!strcmp(cmd, "set")) { scanf("%4095s %4095[^\n]", a, b); Param *q = findPar(&FX, a); if (!q) { printf("no param %s\n", a); continue; } if (!strcmp(q->type, kOfxParamTypeRGB)) sscanf(b, "%lf %lf %lf", &q->c[0], &q->c[1], &q->c[2]); else if (!strcmp(q->type, kOfxParamTypeDouble)) q->d = atof(b); else if (!strcmp(q->type, kOfxParamTypeString)) { free(q->s); q->s = strdup(b); } else q->i = atoi(b); }
         else if (!strcmp(cmd, "changed")) { double t; scanf("%4095s %lf", a, &t); changed(a, t); }
         else if (!strcmp(cmd, "render")) { double t; scanf("%lf %4095s", &t, a); render(t, a); }
         else if (!strcmp(cmd, "show")) { scanf("%4095s", a); Param *q = findPar(&FX, a); printf("%s = [%s] %g %d\n", a, q->s, q->d, q->i); }

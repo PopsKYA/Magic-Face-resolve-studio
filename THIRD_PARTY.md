@@ -16,7 +16,9 @@ It relies on the free, open parts below. Each keeps its own license.
 | Pillow | Drawing caption text | Jeffrey A. Clark and contributors | MIT-CMU |
 | FFmpeg (binary from the imageio-ffmpeg package) | Reading and writing video and sound | FFmpeg developers | GPL-3.0 build; source at https://ffmpeg.org and https://github.com/imageio/imageio-binaries |
 | Python 3.12 (python-build-standalone) | Runs the apps | Python Software Foundation; build by Astral | PSF-2.0 |
-| Poppins, Anton fonts | Capt Captions: caption text | Indian Type Foundry; Vernon Adams | SIL Open Font License 1.1 (copies in the `fonts` folder) |
+| Poppins, Anton, Montserrat, Bebas Neue, Oswald, Open Sans, Lato fonts | Capt Captions: caption text | Indian Type Foundry; Vernon Adams; Julieta Ulanovsky; Dharma Type; The Oswald Project Authors; The Open Sans Project Authors; Lukasz Dziedzic | SIL Open Font License 1.1 (copies in the `fonts` folder) |
+| Roboto font | Capt Captions: caption text | Google | Apache License 2.0 (copy in the `fonts` folder) |
+| Impact, Arial fonts | Capt Captions effect: caption text | Part of Windows; read from the Windows Fonts folder, not included here | Microsoft |
 | Microsoft Visual C++ runtime files | Needed by the libraries above | Microsoft | Microsoft redistributable terms |
 | OpenFX headers | The effect plugin interface used by `ofx/companion_ofx.c` (build time only) | Academy Software Foundation | BSD-3-Clause |
 | stb_truetype | Draws caption letters inside the Resolve effect | Sean Barrett | Public domain / MIT |

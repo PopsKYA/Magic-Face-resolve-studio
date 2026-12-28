@@ -28,11 +28,41 @@ FILES = {  # name: (address, sha256)
     'sam2.1_hiera_tiny.decoder.onnx': (GH + 'CVHub520/X-AnyLabeling/releases/download/v2.5.0/sam2.1_hiera_tiny.decoder.onnx', '582ebdf008e5f27b788192322efdcd8c16dd87fa8e5739bba64d09a16b50d602'),
     'Kim_Vocal_2.onnx': (GH + 'TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx', 'ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b'),
     'parakeet.tar.bz2': (GH + 'k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2', '32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775'),
-    'Poppins-Black.ttf': (GH + 'google/fonts/raw/main/ofl/poppins/Poppins-Black.ttf', 'd82aaaf98a9283f9a8edd24e51173337d8eaf09e25cd3d98831f8ec8461748a1'),
     'Anton-Regular.ttf': (GH + 'google/fonts/raw/main/ofl/anton/Anton-Regular.ttf', 'a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab'),
+    'BebasNeue-Regular.ttf': (GH + 'google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf', '08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73'),
+    'Lato-Black.ttf': (GH + 'google/fonts/raw/main/ofl/lato/Lato-Black.ttf', '808c62839c62dbce7de689af7603666fc7f8b81e0df537d8a5212c87580d4337'),
+    'Lato-BlackItalic.ttf': (GH + 'google/fonts/raw/main/ofl/lato/Lato-BlackItalic.ttf', '3214f75bf96783a571bd25338c867c669e7c5e7c08a227f18a7b63766d6e6cbe'),
+    'Lato-Italic.ttf': (GH + 'google/fonts/raw/main/ofl/lato/Lato-Italic.ttf', 'e399c44efe1387100531d26c7e4800c5d12251b890d6654a3098c7c679cb1786'),
+    'Lato-Regular.ttf': (GH + 'google/fonts/raw/main/ofl/lato/Lato-Regular.ttf', 'd636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251'),
+    'Montserrat-ExtraBold.ttf': (GH + 'JulietaUla/Montserrat/raw/master/fonts/ttf/Montserrat-ExtraBold.ttf', 'd3ac6a843d3ba6d5cafd44cf39e437055c8aed7e261010f595f57d3c7b3e2c1b'),
+    'Montserrat-ExtraBoldItalic.ttf': (GH + 'JulietaUla/Montserrat/raw/master/fonts/ttf/Montserrat-ExtraBoldItalic.ttf', '0984784ee9883389e76bf2c7ceeeda848af26535ec111109fa92e18d448a4759'),
+    'Montserrat-Italic.ttf': (GH + 'JulietaUla/Montserrat/raw/master/fonts/ttf/Montserrat-Italic.ttf', 'b8fa0ea7f433669d94d27e66ea81cc627deb71861ed9d20f53d7afa1f33ba86a'),
+    'Montserrat-Regular.ttf': (GH + 'JulietaUla/Montserrat/raw/master/fonts/ttf/Montserrat-Regular.ttf', '3e8abe50c44c82e2242e97d1ec8c0d385c4890cdc50447bcdb8605c81a38cfb2'),
+    'OpenSans-ExtraBold.ttf': (GH + 'googlefonts/opensans/raw/main/fonts/ttf/OpenSans-ExtraBold.ttf', '22c3e66c8a0ae60bf10ee636bb8a54d61ff77c956f5c4ebe3058b793e56ee727'),
+    'OpenSans-ExtraBoldItalic.ttf': (GH + 'googlefonts/opensans/raw/main/fonts/ttf/OpenSans-ExtraBoldItalic.ttf', '63f46cd436c572334203c297062acc012c117bf1413f0e40f6b5215637c05236'),
+    'OpenSans-Italic.ttf': (GH + 'googlefonts/opensans/raw/main/fonts/ttf/OpenSans-Italic.ttf', '93bc1bb6abf4e6b7c75d7131714061d5b57cc478abcabe4cb3519bb38fb917aa'),
+    'OpenSans-Regular.ttf': (GH + 'googlefonts/opensans/raw/main/fonts/ttf/OpenSans-Regular.ttf', 'c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59'),
+    'Oswald-Bold.ttf': (GH + 'googlefonts/OswaldFont/raw/main/fonts/ttf/Oswald-Bold.ttf', 'eb7d46f856dd57f18a8c03d033c57802692bf127f01dbd95ba8984338e6b5135'),
+    'Oswald-Regular.ttf': (GH + 'googlefonts/OswaldFont/raw/main/fonts/ttf/Oswald-Regular.ttf', '0d9980da817ee71ad9c34bb46950fcf15dd53e928031f39d2e11ae19178ab826'),
+    'Poppins-Black.ttf': (GH + 'google/fonts/raw/main/ofl/poppins/Poppins-Black.ttf', 'd82aaaf98a9283f9a8edd24e51173337d8eaf09e25cd3d98831f8ec8461748a1'),
+    'Poppins-BlackItalic.ttf': (GH + 'google/fonts/raw/main/ofl/poppins/Poppins-BlackItalic.ttf', 'f4852ca89c29f69d800e14f097ed4d1f0a0cc454e9f77d73bfd6db1f71c287a0'),
+    'Poppins-Italic.ttf': (GH + 'google/fonts/raw/main/ofl/poppins/Poppins-Italic.ttf', '4fa76ae75b40f926420514044722cb97f32186cafd3b38263cc34dad7174d46d'),
+    'Poppins-Regular.ttf': (GH + 'google/fonts/raw/main/ofl/poppins/Poppins-Regular.ttf', '7e65201e9b79159e2300267cc885e16c8dcef2424cdfa09a29bfb0980a94a7ba'),
+    'Roboto-Black.ttf': (GH + 'googlefonts/roboto-2/raw/main/src/hinted/Roboto-Black.ttf', '6ca9c892798579f5bf87a497bd9b9e087ecae16c75ee2209ae7bc86e27e8ff64'),
+    'Roboto-BlackItalic.ttf': (GH + 'googlefonts/roboto-2/raw/main/src/hinted/Roboto-BlackItalic.ttf', '5ac072b1f16adecb9ab44891f756bd689b5760a02c0c1b14f9b7afe2f68ebbe9'),
+    'Roboto-Italic.ttf': (GH + 'googlefonts/roboto-2/raw/main/src/hinted/Roboto-Italic.ttf', 'fa0b17bb4aaac4a1b2ee149dd4ca3b55e97d3077aa6ba9bb02541b316e7c46ce'),
+    'Roboto-Regular.ttf': (GH + 'googlefonts/roboto-2/raw/main/src/hinted/Roboto-Regular.ttf', '56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d'),
     'OFL-Poppins.txt': (GH + 'google/fonts/raw/main/ofl/poppins/OFL.txt', None),
     'OFL-Anton.txt': (GH + 'google/fonts/raw/main/ofl/anton/OFL.txt', None),
+    'OFL-Lato.txt': (GH + 'google/fonts/raw/main/ofl/lato/OFL.txt', None),
+    'OFL-BebasNeue.txt': (GH + 'google/fonts/raw/main/ofl/bebasneue/OFL.txt', None),
+    'OFL-Montserrat.txt': (GH + 'JulietaUla/Montserrat/raw/master/OFL.txt', None),
+    'OFL-OpenSans.txt': (GH + 'googlefonts/opensans/raw/main/OFL.txt', None),
+    'OFL-Oswald.txt': (GH + 'googlefonts/OswaldFont/raw/main/OFL.txt', None),
+    'LICENSE-Roboto.txt': (GH + 'googlefonts/roboto-2/raw/main/LICENSE', None),
 }
+
+FONT_FILES = ['Anton-Regular.ttf', 'BebasNeue-Regular.ttf', 'Lato-Black.ttf', 'Lato-BlackItalic.ttf', 'Lato-Italic.ttf', 'Lato-Regular.ttf', 'Montserrat-ExtraBold.ttf', 'Montserrat-ExtraBoldItalic.ttf', 'Montserrat-Italic.ttf', 'Montserrat-Regular.ttf', 'OpenSans-ExtraBold.ttf', 'OpenSans-ExtraBoldItalic.ttf', 'OpenSans-Italic.ttf', 'OpenSans-Regular.ttf', 'Oswald-Bold.ttf', 'Oswald-Regular.ttf', 'Poppins-Black.ttf', 'Poppins-BlackItalic.ttf', 'Poppins-Italic.ttf', 'Poppins-Regular.ttf', 'Roboto-Black.ttf', 'Roboto-BlackItalic.ttf', 'Roboto-Italic.ttf', 'Roboto-Regular.ttf', 'OFL-Poppins.txt', 'OFL-Anton.txt', 'OFL-Lato.txt', 'OFL-BebasNeue.txt', 'OFL-Montserrat.txt', 'OFL-OpenSans.txt', 'OFL-Oswald.txt', 'LICENSE-Roboto.txt']
 
 APPS = {
     'Magic Face': dict(src='magic_face', wheels=['numpy', 'onnxruntime', 'opencv'], tools=['ffmpeg'],
@@ -138,7 +168,7 @@ def build(name, spec):
             shutil.copy2(get(m), os.path.join(dst, 'models', m))
     if spec.get('fonts'):
         os.makedirs(os.path.join(dst, 'fonts'))
-        for f in ('Poppins-Black.ttf', 'Anton-Regular.ttf', 'OFL-Poppins.txt', 'OFL-Anton.txt'):
+        for f in FONT_FILES:
             shutil.copy2(get(f), os.path.join(dst, 'fonts', f))
     with open(os.path.join(dst, 'Start %s.bat' % name), 'w', newline='\r\n') as f:
         f.write(BAT.format(name=name))
