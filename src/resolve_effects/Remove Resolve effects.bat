@@ -9,13 +9,18 @@ if errorlevel 1 (
   exit /b
 )
 set "BUNDLE=%CommonProgramFiles%\OFX\Plugins\Companion.ofx.bundle"
+set "VBUNDLE=%CommonProgramFiles%\VST3\Voice Isolator.vst3"
 if exist "%BUNDLE%" rmdir /s /q "%BUNDLE%"
-if exist "%BUNDLE%" (
+if exist "%VBUNDLE%" rmdir /s /q "%VBUNDLE%"
+set "LEFT="
+if exist "%BUNDLE%" set "LEFT=1"
+if exist "%VBUNDLE%" set "LEFT=1"
+if defined LEFT (
   echo.
-  echo  The effect file is in use. Close DaVinci Resolve, then run this again.
+  echo  An effect file is in use. Close DaVinci Resolve, then run this again.
 ) else (
   echo.
-  echo  Removed. The Magic Face and Capt Captions apps are untouched.
+  echo  Removed. The three apps are untouched.
 )
 echo.
 pause

@@ -149,13 +149,14 @@ def build(name, spec):
 
 
 def resolve_effects():
-    """The Open FX effects for DaVinci Resolve: the small library plus its installer."""
+    """The effects for DaVinci Resolve (Open FX picture effects and the VST3 sound effect) plus their installer."""
     dst = os.path.join(OUT, 'Resolve Effects')
     print('Building Resolve Effects', flush=True)
     if os.path.isdir(dst):
         shutil.rmtree(dst)
     shutil.copytree(os.path.join(REPO, 'src', 'resolve_effects'), dst)
     shutil.copy2(os.path.join(REPO, 'ofx', 'prebuilt', 'Companion.ofx'), os.path.join(dst, 'Companion.ofx'))
+    shutil.copy2(os.path.join(REPO, 'vst3', 'prebuilt', 'Voice Isolator.vst3'), os.path.join(dst, 'Voice Isolator.vst3'))
     shutil.copy2(os.path.join(REPO, 'THIRD_PARTY.md'), os.path.join(dst, 'LICENSES.txt'))
 
 

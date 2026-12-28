@@ -1,16 +1,23 @@
 RESOLVE EFFECTS
-Magic Face and Capt Captions as effects inside DaVinci Resolve (free or Studio).
+Magic Face, Capt Captions and Voice Isolator as effects inside DaVinci Resolve
+(free or Studio).
 
 INSTALL (once)
-1. Keep this folder next to the "Magic Face" and "Capt Captions" folders.
+1. Keep this folder next to the "Magic Face", "Voice Isolator" and
+   "Capt Captions" folders.
 2. Double-click "Install Resolve effects.bat" and say Yes when Windows asks.
 3. Close DaVinci Resolve if it is open, then start it again.
-The effects are in the Effects panel: Open FX > Companion Apps.
-Drag one onto a clip, then open the Inspector > Effects tab (Edit page) or
-the Effects settings (Color page) to see its controls.
+Magic Face and Capt Captions are picture effects. They are in the Effects
+panel: Open FX > Companion Apps. Drag one onto a clip, then open the
+Inspector > Effects tab (Edit page) or the Effects settings (Color page) to
+see its controls.
+Voice Isolator is a sound effect. It is in the Effects panel: Audio FX >
+VST Effects. Drag it onto the clip's sound. If it is not listed, open
+DaVinci Resolve > Preferences > Audio Plugins, tick Voice Isolator, save,
+and restart Resolve.
 
 If you move or rename the app folders, run the install again.
-The effects need the two app folders to stay on this computer. They do the
+The effects need the three app folders to stay on this computer. They do the
 AI work in the background and close by themselves when you stop using them.
 
 MAGIC FACE
@@ -45,11 +52,24 @@ app" in the effect.
 track above your video.
 
 VOICE ISOLATOR
-There is no Voice Isolator effect. Open FX effects are picture-only in
-Resolve. Use the Voice Isolator app and bring the cleaned sound back in.
+Removing music and game sound is too heavy to do live, so the effect cleans
+the clip's whole file once and then plays the cleaned voice in step with the
+clip.
+1. Drag Voice Isolator onto the clip's sound. Its window opens.
+2. Choose the clip's video or sound file with Browse.
+3. Pick what to remove, then press "Clean this file" and wait. About 20
+   seconds for a 1 minute clip with a graphics card.
+4. Press play. The effect finds which part of the file is playing by itself,
+   so trimming or moving the clip is fine. The first time it plays, the first
+   second may be the original sound while it finds its place. After that it
+   remembers. Play the clip once before you export.
+"How much to clean" mixes the original back in. 100% is voice only.
+Use one Voice Isolator per clip. On a whole track with clips from several
+files it only knows the one file you chose.
 
 REMOVE
 Double-click "Remove Resolve effects.bat". The apps are not touched.
-Saved tracking is kept in %LOCALAPPDATA%\MagicFace\fx and can be deleted.
+Saved tracking and cleaned sound are kept in %LOCALAPPDATA%\MagicFace\fx
+and can be deleted.
 
 Original code, MIT License. See LICENSES.txt.

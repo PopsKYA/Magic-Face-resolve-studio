@@ -8,16 +8,14 @@
 ---
 
 Free add-ons for DaVinci Resolve (free or Studio) on Windows. They show up in
-Resolve's Effects panel under **Open FX > Companion Apps** and are used like
-any other effect: drag onto a clip, set the controls in the Inspector.
+Resolve's Effects panel and are used like any other effect: drag onto a clip
+and set the controls.
 
-| Effect | What it does inside Resolve |
-|---|---|
-| **Magic Face** | Put the target on a face or any subject. The effect follows it through the clip, then blurs it, cuts it out with a see-through background, or gives a black and white matte. |
-| **Capt Captions** | Listens to the clip's file and draws bold captions that light up each word as it is spoken. English only. |
-
-Voice Isolator has no effect version yet. Open FX effects in Resolve are
-picture-only, so it needs a separate audio effect, which is being built.
+| Effect | Where in the Effects panel | What it does inside Resolve |
+|---|---|---|
+| **Magic Face** | Open FX > Companion Apps | Put the target on a face or any subject. The effect follows it through the clip, then blurs it, cuts it out with a see-through background, or gives a black and white matte. |
+| **Capt Captions** | Open FX > Companion Apps | Listens to the clip's file and draws bold captions that light up each word as it is spoken. English only. |
+| **Voice Isolator** | Audio FX > VST Effects | Cleans the clip's file once (removes music, game sound and noise) and plays the cleaned voice in step with the clip. |
 
 Everything runs on your own computer. Nothing is uploaded.
 
@@ -36,11 +34,12 @@ connection for the build.
 `README.txt` in `Resolve Effects` has the steps for each effect.
 
 Keep the `dist` folders where they are after installing. The effects use the
-`Magic Face` and `Capt Captions` folders as their engines (the AI runs from
-there in the background). If you move them, run the install again.
+`Magic Face`, `Voice Isolator` and `Capt Captions` folders as their engines
+(the AI runs from there in the background). If you move them, run the install
+again.
 
-A graphics card makes Magic Face faster. Without one it still works on the
-processor, more slowly.
+A graphics card makes Magic Face and Voice Isolator faster. Without one they
+still work on the processor, more slowly.
 
 ## The same tools as apps
 
@@ -50,8 +49,10 @@ want, use the stand-alone version linked at the top instead.
 
 ## How it is put together
 
-- `ofx` is the Resolve effect library (C, OpenFX). It holds no AI code: it asks
-  a background engine in the app folder (`fx_server.py`) over 127.0.0.1.
+- `ofx` is the picture effect library (C, OpenFX) for Magic Face and Capt Captions.
+- `vst3` is the Voice Isolator sound effect (C, VST3).
+  Neither holds AI code: each asks a background engine in its app folder
+  (`fx_server.py`) over 127.0.0.1.
 - `src/resolve_effects` is the installer and its README.
 - `src/magic_face`, `src/voice_isolator`, `src/capt_captions` are the apps and
   the engines the effects use.
@@ -66,3 +67,4 @@ it downloads keep their own licenses. See `THIRD_PARTY.md` for the full list
 and credits.
 
 These add-ons are not made by or connected to Blackmagic Design.
+VST is a registered trademark of Steinberg Media Technologies GmbH.

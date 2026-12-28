@@ -20,6 +20,7 @@ It relies on the free, open parts below. Each keeps its own license.
 | Microsoft Visual C++ runtime files | Needed by the libraries above | Microsoft | Microsoft redistributable terms |
 | OpenFX headers | The effect plugin interface used by `ofx/companion_ofx.c` (build time only) | Academy Software Foundation | BSD-3-Clause |
 | stb_truetype | Draws caption letters inside the Resolve effect | Sean Barrett | Public domain / MIT |
+| VST3 C API header (`vst3/vst3_c_api.h`) | The audio effect plugin interface used by the Voice Isolator effect | Steinberg Media Technologies | BSD-3-Clause style, see `vst3/VST3_C_API_LICENSE.txt` |
 
 Segment Anything 2: https://github.com/facebookresearch/sam2
 X-AnyLabeling: https://github.com/CVHub520/X-AnyLabeling
@@ -30,6 +31,8 @@ sherpa-onnx: https://github.com/k2-fsa/sherpa-onnx
 ONNX Runtime: https://github.com/microsoft/onnxruntime
 OpenFX: https://github.com/AcademySoftwareFoundation/openfx
 stb: https://github.com/nothings/stb
+VST3 C API: https://github.com/steinbergmedia/vst3_c_api
 
 These apps are not made by, endorsed by, or connected to Blackmagic Design.
 "DaVinci Resolve" is a trademark of Blackmagic Design Pty Ltd.
+VST is a registered trademark of Steinberg Media Technologies GmbH.
