@@ -7,6 +7,8 @@
 
 ---
 
+**Version 1.1** (December 28, 2026): Capt Captions finds the clip's file by itself and adds custom colors, ten fonts, bold and italic.
+
 Free add-ons for DaVinci Resolve (free or Studio) on Windows. They show up in
 Resolve's Effects panel and are used like any other effect: drag onto a clip
 and set the controls.
