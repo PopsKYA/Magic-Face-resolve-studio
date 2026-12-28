@@ -38,10 +38,10 @@ background and keep the face sharp.
 Export only after Show is no longer on "Set up".
 
 CAPT CAPTIONS
-Resolve effects are not given the sound of a clip, so the effect listens to
-the file instead.
-1. In "Video or sound file to listen to", choose the clip's file.
-2. Press "Listen and write captions" and wait.
+Resolve does not tell an effect which file a clip came from, and effects are
+not given the clip's sound, so you point the effect at the file once.
+1. Press "Choose file and write captions".
+2. In the file picker, choose this clip's video or sound file and wait.
 3. Pick colors, font, size and height.
 The captions follow the clip's own time. If you trimmed the start of the
 clip, or the words are early or late, use "Move captions earlier or later".

@@ -29,6 +29,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <commdlg.h>
 typedef SOCKET sock_t;
 #define CLOSESOCK closesocket
 #define SLEEP_MS(ms) Sleep(ms)
@@ -828,10 +829,11 @@ static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     }
     if (ci && !ci->nwords && !only) {
         int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1;
-        hint(&dst, &win, 6 * sc, 6 * sc, sc, "CAPT CAPTIONS: CHOOSE THE VIDEO FILE,", 1, 1, 1);
-        hint(&dst, &win, 6 * sc, 21 * sc, sc, "THEN PRESS  LISTEN AND WRITE CAPTIONS", 1, 1, 1);
+        hint(&dst, &win, 6 * sc, 6 * sc, sc, "CAPT CAPTIONS: IN THE INSPECTOR PRESS", 1, 1, 1);
+        hint(&dst, &win, 6 * sc, 21 * sc, sc, "CHOOSE FILE AND WRITE CAPTIONS,", 1, 1, 1);
+        hint(&dst, &win, 6 * sc, 36 * sc, sc, "THEN PICK THIS CLIP'S VIDEO FILE.", 1, 1, 1);
     }
-    if (ci && !ci->nwords) { int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1; draw_note(fx, &dst, &win, 51 * sc); }
+    if (ci && !ci->nwords) { int sc = (W < H ? W : H) / 360; if (sc < 1) sc = 1; draw_note(fx, &dst, &win, 66 * sc); }
     release(&src); release(&dst);
     return kOfxStatOK;
 }
@@ -842,6 +844,29 @@ static void url_encode(const char *s, char *out, size_t cap) {
     out[n] = 0;
 }
 
+/* Resolve does not tell an effect which file a clip came from and gives a file box no Browse button,
+   so the effect opens the Windows file picker itself. Returns 1 with the chosen file (UTF-8) in path. */
+static int pick_file(char *path, size_t cap) {
+#ifdef _WIN32
+    wchar_t file[1040] = L""; OPENFILENAMEW o;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (attempt == 0 && path[0]) { if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, file, 1040)) file[0] = 0; } else file[0] = 0;
+        memset(&o, 0, sizeof o);
+        HWND owner = GetActiveWindow();
+        if (!owner) { HWND fg = GetForegroundWindow(); DWORD pid = 0; if (fg) GetWindowThreadProcessId(fg, &pid); if (pid == GetCurrentProcessId()) owner = fg; }
+        o.lStructSize = sizeof o; o.hwndOwner = owner; o.lpstrFile = file; o.nMaxFile = 1040;
+        o.lpstrFilter = L"Video and sound files\0*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.ts;*.flv;*.mxf;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg\0All files\0*.*\0";
+        o.lpstrTitle = L"Capt Captions: choose this clip's video or sound file";
+        o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER;
+        if (GetOpenFileNameW(&o)) return WideCharToMultiByte(CP_UTF8, 0, file, -1, path, (int)cap, NULL, NULL) > 0;
+        if (CommDlgExtendedError() == 0) return 0;      /* the user closed the picker */
+    }
+    return 0;
+#else
+    (void)cap; return path[0] != 0;
+#endif
+}
+
 static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     char *type = NULL, *name = NULL, *why = NULL;
     gProp->propGetString(in, kOfxPropType, 0, &type); gProp->propGetString(in, kOfxPropName, 0, &name); gProp->propGetString(in, kOfxPropChangeReason, 0, &why);
@@ -850,12 +875,14 @@ static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) 
     if (!strcmp(name, "listen")) {
         char file[1024], enc[3200], path[3300]; getStr(fx, "file", file, sizeof file);
         size_t l = strlen(file); while (l && (file[l - 1] == ' ' || file[l - 1] == '"')) file[--l] = 0;
-        const char *f = file; while (*f == ' ' || *f == '"') f++;
-        if (!*f) { say(fx, "Choose the video or sound file first, in the box above the button."); return kOfxStatOK; }
+        char *f = file; while (*f == ' ' || *f == '"') f++;
+        memmove(file, f, strlen(f) + 1); f = file;
+        if (!pick_file(file, sizeof file)) return kOfxStatOK;
+        setStr(fx, "file", file); setStr(fx, "note", "");
         url_encode(f, enc, sizeof enc); snprintf(path, sizeof path, "/listen?path=%s", enc);
         if (request(PORT_CAPT, "GET", path, NULL, 0, &st, state, &body, &bl, 20) != 0) { say(fx, "The Capt Captions engine is not answering. Run \"Install Resolve effects\" again."); return kOfxStatOK; }
         free(body); body = NULL;
-        if (st == 404) { say(fx, "That file was not found. Check the path in the box above the button."); return kOfxStatOK; }
+        if (st == 404) { say(fx, "That file was not found. Press the button again and choose the clip's file."); return kOfxStatOK; }
         if (gProg) gProg->progressStart(fx, "Capt Captions is listening");
         for (int i = 0; i < 36000; i++) {       /* up to an hour */
             SLEEP_MS(300);
@@ -880,9 +907,9 @@ static OfxStatus capt_changed(OfxImageEffectHandle fx, OfxPropertySetHandle in) 
 
 static void capt_describe_ctx(OfxImageEffectHandle fx) {
     OfxParamSetHandle ps = NULL; gFx->getParamSet(fx, &ps);
-    OfxPropertySetHandle p = def(ps, kOfxParamTypeString, "file", "Video or sound file to listen to", "Resolve effects cannot hear a clip, so choose the clip's file here once.");
+    OfxPropertySetHandle p = def(ps, kOfxParamTypeString, "file", "File (the button below fills this in)", "Resolve effects cannot hear a clip, so the effect listens to the clip's file. The button below lets you choose it.");
     setS(p, kOfxParamPropStringMode, 0, kOfxParamStringIsFilePath); setS(p, kOfxParamPropDefault, 0, ""); setI(p, kOfxParamPropEvaluateOnChange, 0, 0);
-    defButton(ps, "listen", "Listen and write captions", "Listens to the file above and writes the captions.");
+    defButton(ps, "listen", "Choose file and write captions", "Opens a file picker. Choose this clip's video or sound file and the captions are written from it.");
     defButton(ps, "fromapp", "Use captions from the Capt Captions app", "Brings in the captions you last made or corrected in the Capt Captions app.");
     defDouble(ps, "shift", "Move captions earlier or later (seconds)", "Use this if the words appear too early or too late.", 0, -600, 600);
     defChoice(ps, "rate", "Timeline frame rate", "Leave on Automatic unless the captions drift further out of step as the clip plays.", 0, 9, "Automatic", "23.976", "24", "25", "29.97", "30", "50", "59.94", "60");
