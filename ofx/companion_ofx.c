@@ -60,6 +60,7 @@ static void unlock(void) { pthread_mutex_unlock(&gLock); }
 #define PORT_CAPT 47634
 #define CLAMP01(v) ((v) < 0 ? 0 : (v) > 1 ? 1 : (v))
 
+static time_t time_now(void) { return time(NULL); }
 static OfxHost *gHost;
 static const OfxPropertySuiteV1 *gProp;
 static const OfxImageEffectSuiteV1 *gFx;
@@ -623,8 +624,10 @@ typedef struct { unsigned char *rgba; int x, y, w, h; unsigned long long key; } 
 #define NPROBE 6
 #define PSIZE 128
 #define PBYTES (PSIZE * PSIZE)
-typedef struct { Layer layer; Word *words; int nwords; unsigned long long wordsKey;
-                 unsigned char probe[NPROBE][PBYTES]; double ptime[NPROBE]; int np, pnext, pw, ph; } CaptInst;     /* small pictures of the clip, for finding its file */
+typedef struct { Layer layer; Word *words; int nwords; unsigned long long wordsKey; } CaptInst;
+/* Small pictures of the frames drawn most recently, kept for finding a clip's file. They are shared by all
+   copies of the effect, because Resolve draws with one copy and runs the buttons on another. */
+static struct { unsigned char probe[NPROBE][PBYTES]; double ptime[NPROBE]; time_t when[NPROBE]; int np, pnext, pw, ph; } gSeen;
 
 static unsigned char *gFontData[2]; static stbtt_fontinfo gFont[2]; static int gFontOK[2];
 static const char *FONTFILE[2] = {"Poppins-Black.ttf", "Anton-Regular.ttf"};
@@ -810,19 +813,20 @@ static double capt_thumb(const Img *src, unsigned char *out) {
     }
     double mean = sum / PBYTES; return sqrt(sq / PBYTES - mean * mean > 0 ? sq / PBYTES - mean * mean : 0);
 }
-static void capt_keep_probe(CaptInst *ci, const Img *src, double time) {
-    unsigned char *t;
+#define FLAT 1.5        /* a frame that varies less than this (out of 255) identifies nothing */
+static void capt_keep_probe(const Img *src, double time) {
+    unsigned char *t; time_t now = time_now();
     lock();
     int slot = -1;
-    for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) < 0.5) slot = i;
+    for (int i = 0; i < gSeen.np; i++) if (fabs(gSeen.ptime[i] - time) < 0.5 && now - gSeen.when[i] < 20) slot = i;
     unlock();
     if (slot >= 0) return;                          /* this frame is already kept */
     t = (unsigned char *)malloc(PBYTES);
     if (!t) return;
-    if (capt_thumb(src, t) < 5.0) { free(t); return; }      /* a black or flat frame identifies nothing */
+    if (capt_thumb(src, t) < FLAT) { free(t); return; }
     lock();
-    if (ci->np < NPROBE) slot = ci->np++; else { slot = ci->pnext; ci->pnext = (ci->pnext + 1) % NPROBE; }
-    memcpy(ci->probe[slot], t, PBYTES); ci->ptime[slot] = time; ci->pw = src->W; ci->ph = src->H;
+    if (gSeen.np < NPROBE) slot = gSeen.np++; else { slot = gSeen.pnext; gSeen.pnext = (gSeen.pnext + 1) % NPROBE; }
+    memcpy(gSeen.probe[slot], t, PBYTES); gSeen.ptime[slot] = time; gSeen.when[slot] = now; gSeen.pw = src->W; gSeen.ph = src->H;
     unlock();
     free(t);
 }
@@ -840,7 +844,7 @@ static OfxStatus capt_render(OfxImageEffectHandle fx, OfxPropertySetHandle in) {
     fps = capt_fps(fx, time); (void)ep;
     int only = getI(fx, "only", time), per = getI(fx, "per", time); if (per < 1) per = 1; if (per > 6) per = 6;
     CaptInst *ci = capt_inst(fx);
-    if (ci) capt_keep_probe(ci, &src, time);
+    capt_keep_probe(&src, time);
     char *ws = getStrDup(fx, "words"); unsigned long long wk = fnv(ws, strlen(ws), 1469598103934665603ULL);
     if (ci && (wk != ci->wordsKey || !ci->words)) { free(ci->words); ci->nwords = parse_words(ws, &ci->words); ci->wordsKey = wk; }
     free(ws);
@@ -955,29 +959,45 @@ static BOOL CALLBACK capt_title_cb(HWND h, LPARAM lp) {
 #endif
 /* Find the clip's file by its picture, then write the captions. Falls back to asking for the file. */
 static void capt_auto(OfxImageEffectHandle fx, double time) {
-    CaptInst *ci = capt_inst(fx); char title[600] = "", enc[2000], times[200] = "", path[2600], state[32];
+    char title[600] = "", enc[2000], times[200] = "", path[2600], state[32]; const char *how = "asked";
     unsigned char *buf = (unsigned char *)malloc((size_t)NPROBE * PBYTES), *body = NULL; size_t bl = 0; int n = 0, st, w = 0, h = 0; double range[2] = {0, 0};
-    OfxImageClipHandle cs = NULL; OfxPropertySetHandle cp = NULL;
-    if (ci) {
+    OfxImageClipHandle cs = NULL; OfxPropertySetHandle cp = NULL; double fps = capt_fps(fx, time);
+    gFx->clipGetHandle(fx, kOfxImageEffectSimpleSourceClipName, &cs, &cp);
+    if (cp) gProp->propGetDoubleN(cp, kOfxImageEffectPropFrameRange, 2, range);
+    /* 1. ask Resolve for the frame on screen and a few around it */
+    static const double STEP[] = {0, 1.0, 3.0, -2.0, 6.0};
+    for (int i = 0; i < 5 && n < NPROBE && cs; i++) {
+        double t = floor(time + STEP[i] * fps + 0.5); Img im;
+        if (i && range[1] > range[0] && (t < range[0] || t > range[1])) continue;
+        if (!fetch(cs, t, &im)) { if (i == 0) break; else continue; }       /* no frames handed over at all: stop asking */
+        if (capt_thumb(&im, buf + (size_t)n * PBYTES) >= FLAT) { snprintf(times + strlen(times), sizeof times - strlen(times), "%s%.3f", n ? "," : "", t); w = im.W; h = im.H; n++; }
+        release(&im);
+    }
+    /* 2. otherwise use what was drawn in the viewer in the last minute */
+    if (!n) {
+        time_t now = time_now(); int last = -1;
+        how = "seen";
         lock();
-        int order[NPROBE], k = 0;                   /* the frame on screen now first, then the others */
-        for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) < 0.5) order[k++] = i;
-        for (int i = 0; i < ci->np; i++) if (fabs(ci->ptime[i] - time) >= 0.5) order[k++] = i;
-        for (int i = 0; i < k; i++) { memcpy(buf + (size_t)n * PBYTES, ci->probe[order[i]], PBYTES); snprintf(times + strlen(times), sizeof times - strlen(times), "%s%.3f", n ? "," : "", ci->ptime[order[i]]); n++; }
-        w = ci->pw; h = ci->ph;
+        for (int i = 0; i < gSeen.np; i++) if (now - gSeen.when[i] < 60 && (last < 0 || gSeen.when[i] >= gSeen.when[last])) last = i;
+        for (int pass = 0; pass < 2 && last >= 0; pass++)
+            for (int i = 0; i < gSeen.np && n < NPROBE; i++) {
+                if ((pass == 0) != (i == last)) continue;
+                if (i != last && (now - gSeen.when[i] >= 60 || fabs(gSeen.ptime[i] - gSeen.ptime[last]) > 15 * fps)) continue;
+                memcpy(buf + (size_t)n * PBYTES, gSeen.probe[i], PBYTES); snprintf(times + strlen(times), sizeof times - strlen(times), "%s%.3f", n ? "," : "", gSeen.ptime[i]); n++;
+            }
+        w = gSeen.pw; h = gSeen.ph;
         unlock();
     }
     if (!n) {
         free(buf);
-        say(fx, "This frame is too dark to recognise the clip. Move to a part with a clear picture and press again, or choose the file.");
+        say(fx, "Could not get a clear picture of this clip. Move to a brighter part of the clip and press again, or press \"Choose the file myself\".");
         return;
     }
 #ifdef _WIN32
     EnumWindows(capt_title_cb, (LPARAM)title);
 #endif
-    if (gFx->clipGetHandle(fx, kOfxImageEffectSimpleSourceClipName, &cs, &cp) == kOfxStatOK && cp) gProp->propGetDoubleN(cp, kOfxImageEffectPropFrameRange, 2, range);
     url_encode(title, enc, sizeof enc);
-    snprintf(path, sizeof path, "/auto?title=%s&w=%d&h=%d&fps=%.4f&t=%.3f&r0=%.3f&r1=%.3f&n=%d&times=%s", enc, w, h, capt_fps(fx, time), time, range[0], range[1], n, times);
+    snprintf(path, sizeof path, "/auto?title=%s&w=%d&h=%d&fps=%.4f&t=%.3f&r0=%.3f&r1=%.3f&n=%d&how=%s&times=%s", enc, w, h, fps, time, range[0], range[1], n, how, times);
     setStr(fx, "note", "");
     int r = request(PORT_CAPT, "POST", path, buf, (size_t)n * PBYTES, &st, state, &body, &bl, 20);
     free(buf); free(body);

@@ -155,7 +155,7 @@ def match_file(path, probes, ptimes, tw, th, deep, memo):
         vfr, boxr = shape_filter(info['width'], info['height'], tw, th, how, R)
         qc, spread = unit(small, boxc)
         qr, _ = unit(probes, boxr)
-        use = [i for i in range(len(probes)) if spread[i] > 4.0]          # a flat or black picture says nothing
+        use = [i for i in range(len(probes)) if spread[i] > 2.0]          # a flat or black picture says nothing
         if not use:
             continue
         if deep == 0:                       # the clip's own time is the file's time

@@ -67,7 +67,7 @@ def auto(q, body):
         fps = float(q.get('fps', 30)) or 30.0
         ptimes = [float(x) / fps for x in q.get('times', '').split(',') if x][:n]
         tw, th = int(q.get('w', 1920)), int(q.get('h', 1080))
-        print(time.strftime('%H:%M:%S'), 'auto: title=%r size=%dx%d fps=%s now=%s range=%s..%s frames=%s' % (q.get('title'), tw, th, q.get('fps'), q.get('t'), q.get('r0'), q.get('r1'), q.get('times')), flush=True)
+        print(time.strftime('%H:%M:%S'), 'auto: title=%r size=%dx%d fps=%s now=%s range=%s..%s frames(%s)=%s' % (q.get('title'), tw, th, q.get('fps'), q.get('t'), q.get('r0'), q.get('r1'), q.get('how'), q.get('times')), flush=True)
         path, off, score = findclip.find(q.get('title', ''), probes[:len(ptimes)], ptimes, tw, th, log=lambda *a: print(*a, flush=True), progress=lambda f: JOB.update(pct=1 + 24 * f))
         print('  ->', path, 'offset %+.3f score %.3f' % (off, score), flush=True)
         if not path:
