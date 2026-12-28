@@ -3,7 +3,7 @@
 ## These run INSIDE DaVinci Resolve as effects. This is NOT the stand-alone version.
 
 > ### Want the stand-alone apps instead (no Resolve needed)?
-> ### Go here: https://github.com/PopsKYA/Magic-Face-resolve-studio_STANDALONE
+> ### Go here: https://github.com/PopsKYA/Magic-Face-resolve-studio-AKA-MAGIC-FACE_STANDALONE
 
 ---
 
